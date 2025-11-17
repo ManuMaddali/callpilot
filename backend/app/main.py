@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
+from app.routers import auth, users
 
 
 def create_app() -> FastAPI:
@@ -18,13 +19,19 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    api_router = APIRouter()
+    root_router = APIRouter()
 
-    @api_router.get("/health", summary="Health check")
+    @root_router.get("/health", summary="Health check")
     def read_health() -> dict[str, str]:
         """Return basic service health details."""
         refreshed_settings = get_settings()
         return {"status": "ok", "app": refreshed_settings.APP_NAME}
+
+    app.include_router(root_router)
+
+    api_router = APIRouter(prefix="/api")
+    api_router.include_router(auth.router)
+    api_router.include_router(users.router)
 
     app.include_router(api_router)
 

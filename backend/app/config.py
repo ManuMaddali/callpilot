@@ -22,6 +22,14 @@ class Settings(BaseSettings):
         default="Local AI Growth Suite API",
         description="Public-facing application name.",
     )
+    SECRET_KEY: str = Field(
+        default="change-me-in-production",
+        description="Secret used for signing JWT access tokens.",
+    )
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=60,
+        description="Default expiration for JWT access tokens (minutes).",
+    )
     ENV: str = Field(
         default="local",
         description="Deployment environment identifier.",
