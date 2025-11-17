@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pdb
+*.egg
+*.egg-info/
+.eggs/
+.Python
+env/
+venv/
+ENV/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+yarn.lock
+package-lock.json
+pnpm-lock.yaml
+npm-debug.log*
+.yarn/
+
+# Environment / Secrets
+.env
+.env.*
+*.env
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
