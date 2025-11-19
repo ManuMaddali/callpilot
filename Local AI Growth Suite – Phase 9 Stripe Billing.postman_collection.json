@@ -1,0 +1,160 @@
+{
+    "info": {
+      "_postman_id": "e1b72ce8-3c11-44f8-97f2-5c203dd99a00",
+      "name": "Local AI Growth Suite – Phase 9 Stripe Billing",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "_exporter_id": "local-ai-growth-suite"
+    },
+    "item": [
+      {
+        "name": "Authentication",
+        "item": [
+          {
+            "name": "Login (Get JWT)",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n    \"email\": \"test@example.com\",\n    \"password\": \"password123\"\n}"
+              },
+              "url": {
+                "raw": "{{base_url}}/api/auth/login",
+                "host": ["{{base_url}}"],
+                "path": ["api", "auth", "login"]
+              }
+            },
+            "response": []
+          }
+        ]
+      },
+      {
+        "name": "Billing",
+        "item": [
+          {
+            "name": "Get Available Plans",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{auth_token}}"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/billing/plans",
+                "host": ["{{base_url}}"],
+                "path": ["api", "billing", "plans"]
+              }
+            },
+            "response": []
+          },
+          {
+            "name": "Create Checkout Session",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{auth_token}}"
+                },
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n    \"plan_id\": \"<REPLACE_WITH_PLAN_ID>\"\n}"
+              },
+              "url": {
+                "raw": "{{base_url}}/api/billing/checkout-session",
+                "host": ["{{base_url}}"],
+                "path": ["api", "billing", "checkout-session"]
+              }
+            },
+            "response": []
+          },
+          {
+            "name": "Create Billing Portal Session",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{auth_token}}"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/billing/portal-session",
+                "host": ["{{base_url}}"],
+                "path": ["api", "billing", "portal-session"]
+              }
+            },
+            "response": []
+          },
+          {
+            "name": "Get Current Subscription",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{auth_token}}"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/billing/subscription",
+                "host": ["{{base_url}}"],
+                "path": ["api", "billing", "subscription"]
+              }
+            },
+            "response": []
+          }
+        ]
+      },
+      {
+        "name": "Stripe Webhooks",
+        "item": [
+          {
+            "name": "Manual Webhook Test",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"type\": \"customer.subscription.updated\",\n  \"data\": {\n    \"object\": {\n      \"id\": \"sub_test123\",\n      \"customer\": \"cus_test123\",\n      \"status\": \"active\",\n      \"items\": {\n        \"data\": [\n          {\n            \"price\": {\"id\": \"price_test123\"}\n          }\n        ]\n      }\n    }\n  }\n}"
+              },
+              "url": {
+                "raw": "{{base_url}}/api/stripe/webhook",
+                "host": ["{{base_url}}"],
+                "path": ["api", "stripe", "webhook"]
+              }
+            },
+            "response": []
+          }
+        ]
+      }
+    ],
+    "variable": [
+      {
+        "key": "base_url",
+        "value": "http://127.0.0.1:8000"
+      },
+      {
+        "key": "auth_token",
+        "value": ""
+      }
+    ]
+  }
+  

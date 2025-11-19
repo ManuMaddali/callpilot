@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import auth, business, google, phone, reviews, social, subscription, users
+from app.routers import auth, billing, business, google, phone, reviews, social, stripe_webhooks, users
 
 
 def create_app() -> FastAPI:
@@ -38,7 +38,8 @@ def create_app() -> FastAPI:
     app.include_router(business.router)
     app.include_router(google.router)
     app.include_router(social.router)
-    app.include_router(subscription.router, prefix="/api", tags=["subscription"])
+    app.include_router(billing.router)
+    app.include_router(stripe_webhooks.router)
     app.include_router(phone.router, prefix="/api/phone", tags=["phone"])
 
     return app

@@ -69,7 +69,11 @@ def _ensure_feature_enabled(
     error_detail: str,
 ) -> None:
     subscription = current_business.subscription
-    if not subscription or not subscription.plan:
+    if (
+        not subscription
+        or not subscription.plan
+        or not subscription.is_active
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=error_detail,

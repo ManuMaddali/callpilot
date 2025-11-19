@@ -58,6 +58,11 @@ class Business(Base):
     address: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     time_zone: Mapped[str] = mapped_column(String(100), nullable=False, default="America/New_York")
+    stripe_customer_id: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
     brand_tone: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     brand_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     brand_voice: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -105,7 +110,7 @@ class Business(Base):
     )
 
 
-class Plan(Base):
+class SubscriptionPlan(Base):
     """Subscription plan with feature flags."""
 
     __tablename__ = "plans"
@@ -118,6 +123,12 @@ class Plan(Base):
         nullable=False,
         default=0,
         server_default="0",
+    )
+    currency: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="usd",
+        server_default="usd",
     )
     has_reviews: Mapped[bool] = mapped_column(
         Boolean,
@@ -136,6 +147,15 @@ class Plan(Base):
         nullable=False,
         default=False,
         server_default="0",
+    )
+    stripe_price_id: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
+        unique=True,
+    )
+    stripe_product_id: Mapped[Optional[str]] = mapped_column(
+        String(255),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -169,35 +189,51 @@ class Subscription(Base):
         ForeignKey("businesses.id", ondelete="CASCADE"),
         nullable=False,
     )
-    plan_id: Mapped[int] = mapped_column(
+    plan_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("plans.id", ondelete="RESTRICT"),
-        nullable=False,
-    )
-    active: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default="1",
-    )
-    stripe_customer_id: Mapped[Optional[str]] = mapped_column(
-        String(200),
         nullable=True,
     )
     stripe_subscription_id: Mapped[Optional[str]] = mapped_column(
         String(200),
         nullable=True,
+        unique=True,
+        index=True,
     )
-    started_at: Mapped[datetime] = mapped_column(
+    stripe_status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="incomplete",
+        server_default="incomplete",
+    )
+    current_period_end: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="0",
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="0",
+    )
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
     )
-    ends_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
-    plan: Mapped["Plan"] = relationship(back_populates="subscriptions")
+    plan: Mapped[Optional["SubscriptionPlan"]] = relationship(back_populates="subscriptions")
     business: Mapped["Business"] = relationship(back_populates="subscription")
 
 

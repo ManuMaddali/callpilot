@@ -91,40 +91,6 @@ class MeResponse(BaseModel):
     business: BusinessResponse
 
 
-class PlanOut(BaseModel):
-    """Public plan details."""
-
-    id: int
-    name: str
-    description: Optional[str]
-    price_monthly: int
-    has_reviews: bool
-    has_social: bool
-    has_phone: bool
-    created_at: datetime
-    updated_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class SubscriptionOut(BaseModel):
-    """Active subscription for the current business."""
-
-    id: int
-    plan: PlanOut
-    active: bool
-    started_at: datetime
-    ends_at: Optional[datetime]
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class SubscriptionSelectRequest(BaseModel):
-    """Payload for selecting a plan."""
-
-    plan_id: int
-
-
 class ReviewCreate(BaseModel):
     """Payload for creating a manual review entry."""
 

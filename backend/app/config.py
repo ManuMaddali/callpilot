@@ -58,6 +58,46 @@ class Settings(BaseSettings):
         ),
         description="Comma-separated list of Google OAuth scopes.",
     )
+    STRIPE_API_KEY: str | None = Field(
+        default=None,
+        description="Secret Stripe API key used for server-side calls.",
+    )
+    STRIPE_PUBLIC_KEY: str | None = Field(
+        default=None,
+        description="Publishable Stripe key exposed to the frontend when needed.",
+    )
+    STRIPE_WEBHOOK_SECRET: str | None = Field(
+        default=None,
+        description="Signing secret for validating Stripe webhook payloads.",
+    )
+    STRIPE_CHECKOUT_SUCCESS_URL: str = Field(
+        default="http://localhost:3000/billing/success",
+        description="Return URL after completing Stripe Checkout.",
+    )
+    STRIPE_CHECKOUT_CANCEL_URL: str = Field(
+        default="http://localhost:3000/billing/cancel",
+        description="Return URL after canceling Stripe Checkout.",
+    )
+    STRIPE_PORTAL_RETURN_URL: str | None = Field(
+        default="http://localhost:3000/billing/manage",
+        description="Destination after closing the Stripe Billing Portal.",
+    )
+    STRIPE_PRICE_BASIC_REVIEWS: str | None = Field(
+        default=None,
+        description="Stripe price ID for the Basic Reviews plan.",
+    )
+    STRIPE_PRICE_SOCIAL_PRO: str | None = Field(
+        default=None,
+        description="Stripe price ID for the Social Pro plan.",
+    )
+    STRIPE_PRICE_CALL_AGENT: str | None = Field(
+        default=None,
+        description="Stripe price ID for the Call Agent plan.",
+    )
+    STRIPE_PRICE_FULL_SUITE: str | None = Field(
+        default=None,
+        description="Stripe price ID for the Full Suite plan.",
+    )
 
 
 @lru_cache
