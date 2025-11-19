@@ -1,0 +1,444 @@
+{
+    "info": {
+      "name": "Local AI Growth Suite - Phase 8 Plans & Feature Flags",
+      "_postman_id": "e3f8c0d2-0000-4c00-9aaa-000000000008",
+      "description": "Postman collection to test Phase 8: plans, subscriptions, and feature-gated endpoints.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+      {
+        "name": "Auth - Signup (Phase 8 Test User)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/auth/signup",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "auth",
+              "signup"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"email\": \"phase8_tester@example.com\",\n  \"password\": \"Password123!\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Auth - Login (Phase 8 Test User)",
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test(\"Save access token\", function () {",
+                "  var jsonData = pm.response.json();",
+                "  if (jsonData.access_token) {",
+                "    pm.environment.set(\"access_token\", jsonData.access_token);",
+                "  }",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }
+        ],
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/auth/login",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "auth",
+              "login"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"email\": \"phase8_tester@example.com\",\n  \"password\": \"Password123!\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Me - Current User & Business",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/me",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "me"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Plans - List All",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/plans",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "plans"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Subscription - Get Current (Expect 404 Initially)",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/subscription",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "subscription"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Subscription - Select Plan: Basic Reviews (plan_id: 1)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/subscription/select",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "subscription",
+              "select"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"plan_id\": 1\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Subscription - Get Current (After Basic Reviews)",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/subscription",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "subscription"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - Generate (Expect 403 on Basic Reviews)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/generate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "generate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"platforms\": [\"instagram\"],\n  \"timeframe\": \"weekly\",\n  \"num_posts_per_platform\": 2,\n  \"include_hashtags\": true,\n  \"include_review_quotes\": true,\n  \"content_purpose\": \"Test plan gating\",\n  \"save_to_db\": false\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Phone - Simulate (Expect 403 on Basic Reviews)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/phone/simulate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "phone",
+              "simulate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"question\": \"Hi, are you open on Sunday?\",\n  \"history\": []\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Subscription - Select Plan: Full Suite (plan_id: 4)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/subscription/select",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "subscription",
+              "select"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"plan_id\": 4\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Subscription - Get Current (After Full Suite)",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/subscription",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "subscription"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - Generate (Full Suite - Should Work)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/generate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "generate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"platforms\": [\"instagram\", \"tiktok\"],\n  \"timeframe\": \"weekly\",\n  \"num_posts_per_platform\": 2,\n  \"include_hashtags\": true,\n  \"include_review_quotes\": true,\n  \"content_purpose\": \"Test full suite plan\",\n  \"save_to_db\": false\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Phone - Set Context (Full Suite - Allowed)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/phone/context",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "phone",
+              "context"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"language\": \"en\",\n  \"voice_style\": \"friendly\",\n  \"greeting\": \"Hi, thanks for calling Test Cafe! How can I help you today?\",\n  \"closing\": \"Thanks for calling Test Cafe. Have a great day!\",\n  \"fallback_message\": \"I'm not sure about that, but please check our website or call back during business hours.\",\n  \"instructions\": \"We are a cozy brunch cafe in Atlanta. Always be polite and concise, and never invent menu items or prices.\",\n  \"knowledge\": {\n    \"hours\": {\n      \"mon_fri\": \"8am - 3pm\",\n      \"sat_sun\": \"9am - 4pm\"\n    },\n    \"address\": \"123 Main St, Atlanta, GA\",\n    \"phone\": \"+1-555-123-4567\",\n    \"menu_items\": [\n      {\n        \"name\": \"Shakshuka\",\n        \"price\": \"$14\",\n        \"notes\": \"Customer favorite.\"\n      },\n      {\n        \"name\": \"Avocado toast\",\n        \"price\": \"$12\",\n        \"notes\": \"Served with poached eggs.\"\n      }\n    ],\n    \"faqs\": [\n      {\n        \"q\": \"Do you take reservations?\",\n        \"a\": \"We are walk-in only on weekends; reservations available on weekdays for parties of 6+.\"\n      }\n    ]\n  }\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Phone - Simulate (Full Suite - Should Work)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/phone/simulate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "phone",
+              "simulate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"question\": \"Hi, are you open on Sunday and do you take reservations?\",\n  \"history\": []\n}"
+          }
+        },
+        "response": []
+      }
+    ],
+    "variable": [
+      {
+        "key": "base_url",
+        "value": "http://localhost:8000"
+      },
+      {
+        "key": "access_token",
+        "value": ""
+      }
+    ]
+  }
+  

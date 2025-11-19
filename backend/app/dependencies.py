@@ -63,10 +63,62 @@ def get_current_business(
     return business
 
 
+def _ensure_feature_enabled(
+    current_business: Business,
+    feature_attr: str,
+    error_detail: str,
+) -> None:
+    subscription = current_business.subscription
+    if not subscription or not subscription.plan:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=error_detail,
+        )
+
+    if not getattr(subscription.plan, feature_attr, False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=error_detail,
+        )
+
+
+def require_reviews_feature(
+    current_business: Annotated[Business, Depends(get_current_business)],
+) -> None:
+    _ensure_feature_enabled(
+        current_business,
+        feature_attr="has_reviews",
+        error_detail="Reviews feature is not enabled for your current plan.",
+    )
+
+
+def require_social_feature(
+    current_business: Annotated[Business, Depends(get_current_business)],
+) -> None:
+    _ensure_feature_enabled(
+        current_business,
+        feature_attr="has_social",
+        error_detail="Social content feature is not enabled for your current plan.",
+    )
+
+
+def require_phone_feature(
+    current_business: Annotated[Business, Depends(get_current_business)],
+) -> None:
+    _ensure_feature_enabled(
+        current_business,
+        feature_attr="has_phone",
+        error_detail="Phone agent feature is not enabled for your current plan.",
+    )
+
+
 __all__ = (
     "get_db",
     "get_current_user",
     "get_current_business",
+    "require_reviews_feature",
+    "require_social_feature",
+    "require_phone_feature",
 )
 
 

@@ -1,0 +1,321 @@
+{
+    "info": {
+      "name": "Local AI Growth Suite - Phase 6",
+      "_postman_id": "f7b8561e-0000-4c00-9aaa-000000000001",
+      "description": "Postman collection to test auth, manual reviews, and social content generator for Local AI Growth Suite.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+      {
+        "name": "Auth - Signup",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/auth/signup",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "auth",
+              "signup"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"email\": \"owner1@example.com\",\n  \"password\": \"Password123!\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Auth - Login",
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test(\"Save access token\", function () {",
+                "  var jsonData = pm.response.json();",
+                "  if (jsonData.access_token) {",
+                "    pm.environment.set(\"access_token\", jsonData.access_token);",
+                "  }",
+                "});"
+              ],
+              "type": "text/javascript"
+            }
+          }
+        ],
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/auth/login",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "auth",
+              "login"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"email\": \"owner1@example.com\",\n  \"password\": \"Password123!\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Me - Current User & Business",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/me",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "me"
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Reviews - Create Manual Review",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/reviews",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "reviews"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"rating\": 5,\n  \"author_name\": \"Alice\",\n  \"content\": \"Best brunch spot in town, especially the shakshuka!\",\n  \"source\": \"manual\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Reviews - Create Another Manual Review",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/reviews",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "reviews"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"rating\": 4,\n  \"author_name\": \"Bob\",\n  \"content\": \"Really good coffee and super friendly staff.\",\n  \"source\": \"manual\"\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - Generate Weekly Content (All Platforms)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/generate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "generate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"platforms\": [\"instagram\", \"tiktok\", \"google_business\"],\n  \"timeframe\": \"weekly\",\n  \"num_posts_per_platform\": 3,\n  \"content_purpose\": \"Promote our weekend brunch and highlight what customers love\",\n  \"include_hashtags\": true,\n  \"include_review_quotes\": true,\n  \"tone_override\": null,\n  \"use_reviews_from_days\": 90,\n  \"save_to_db\": true\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - Generate Preview Only (No Save)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/generate",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "generate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"platforms\": [\"instagram\"],\n  \"timeframe\": \"daily\",\n  \"num_posts_per_platform\": 2,\n  \"content_purpose\": \"Highlight our coffee and cozy vibe\",\n  \"include_hashtags\": true,\n  \"include_review_quotes\": true,\n  \"tone_override\": \"Playful, cozy neighborhood coffee shop.\",\n  \"use_reviews_from_days\": 30,\n  \"save_to_db\": false\n}"
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - List All Posts",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/posts?limit=20&offset=0",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "posts"
+            ],
+            "query": [
+              {
+                "key": "limit",
+                "value": "20"
+              },
+              {
+                "key": "offset",
+                "value": "0"
+              }
+            ]
+          }
+        },
+        "response": []
+      },
+      {
+        "name": "Social - List Instagram Posts Only",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{access_token}}",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{base_url}}/api/social/posts?platform=instagram&limit=10&offset=0",
+            "host": [
+              "{{base_url}}"
+            ],
+            "path": [
+              "api",
+              "social",
+              "posts"
+            ],
+            "query": [
+              {
+                "key": "platform",
+                "value": "instagram"
+              },
+              {
+                "key": "limit",
+                "value": "10"
+              },
+              {
+                "key": "offset",
+                "value": "0"
+              }
+            ]
+          }
+        },
+        "response": []
+      }
+    ],
+    "variable": [
+      {
+        "key": "base_url",
+        "value": "http://localhost:8000"
+      },
+      {
+        "key": "access_token",
+        "value": ""
+      }
+    ]
+  }
+  

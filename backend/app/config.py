@@ -34,6 +34,30 @@ class Settings(BaseSettings):
         default="local",
         description="Deployment environment identifier.",
     )
+    OPENAI_API_KEY: str | None = Field(
+        default=None,
+        description="OpenAI API key for AI-generated review replies.",
+    )
+    GOOGLE_CLIENT_ID: str | None = Field(
+        default=None,
+        description="OAuth client ID for Google integrations.",
+    )
+    GOOGLE_CLIENT_SECRET: str | None = Field(
+        default=None,
+        description="OAuth client secret for Google integrations.",
+    )
+    GOOGLE_REDIRECT_URI: str | None = Field(
+        default="http://localhost:8000/api/google/callback",
+        description="Redirect URI registered with Google for OAuth callbacks.",
+    )
+    GOOGLE_SCOPES: str = Field(
+        default=(
+            "https://www.googleapis.com/auth/business.manage,"
+            "https://www.googleapis.com/auth/userinfo.email,"
+            "https://www.googleapis.com/auth/userinfo.profile"
+        ),
+        description="Comma-separated list of Google OAuth scopes.",
+    )
 
 
 @lru_cache

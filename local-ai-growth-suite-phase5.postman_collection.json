@@ -1,0 +1,272 @@
+{
+    "info": {
+      "name": "Local AI Growth Suite – Phase 5 (Google Reviews)",
+      "_postman_id": "c4cdb01c-0000-0000-0000-phase5-google",
+      "description": "Postman collection for testing Phase 5 Google Reviews integration: OAuth connect, callback, import, and status.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+      {
+        "name": "Auth",
+        "item": [
+          {
+            "name": "Login – Get JWT Token",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"email\": \"owner@example.com\",\n  \"password\": \"yourpassword\"\n}"
+              },
+              "url": {
+                "raw": "{{base_url}}/api/auth/login",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "auth",
+                  "login"
+                ]
+              },
+              "description": "Login as a user who is a member/owner of a Business. Response should contain an access_token."
+            },
+            "response": [],
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "exec": [
+                    "let jsonData;",
+                    "try {",
+                    "  jsonData = pm.response.json();",
+                    "} catch (e) {",
+                    "  console.log('No JSON response to parse');",
+                    "}",
+                    "",
+                    "if (jsonData && jsonData.access_token) {",
+                    "  pm.environment.set('token', jsonData.access_token);",
+                    "  console.log('Token set in environment');",
+                    "} else {",
+                    "  console.log('No access_token found in response');",
+                    "}"
+                  ],
+                  "type": "text/javascript"
+                }
+              }
+            ]
+          },
+          {
+            "name": "Get Current User (/api/me)",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/me",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "me"
+                ]
+              },
+              "description": "Verify the JWT is working and see which user/business you are scoped to."
+            },
+            "response": []
+          }
+        ]
+      },
+      {
+        "name": "Google Integration",
+        "item": [
+          {
+            "name": "Google – Get Connect URL",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/google/connect",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "google",
+                  "connect"
+                ]
+              },
+              "description": "Returns Google OAuth URL for the current business. Open auth_url in browser to start the OAuth flow."
+            },
+            "response": []
+          },
+          {
+            "name": "Google – OAuth Callback",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/google/callback?code={{google_code}}&state={{google_state}}",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "google",
+                  "callback"
+                ],
+                "query": [
+                  {
+                    "key": "code",
+                    "value": "{{google_code}}",
+                    "description": "Paste the `code` from the browser redirect URL after completing Google OAuth."
+                  },
+                  {
+                    "key": "state",
+                    "value": "{{google_state}}",
+                    "description": "Paste the `state` from the browser redirect URL after completing Google OAuth."
+                  }
+                ]
+              },
+              "description": "Exchange OAuth authorization code for tokens and store GoogleIntegration for the current business. Use values from the redirect URL you see in the browser after approving Google consent."
+            },
+            "response": []
+          },
+          {
+            "name": "Google – Status",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/reviews/google/status",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "reviews",
+                  "google",
+                  "status"
+                ]
+              },
+              "description": "Shows whether Google is connected for this business, plus counts of total and unreplied Google reviews."
+            },
+            "response": []
+          },
+          {
+            "name": "Google – Import Reviews",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                },
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{}"
+              },
+              "url": {
+                "raw": "{{base_url}}/api/reviews/import/google",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "reviews",
+                  "import",
+                  "google"
+                ]
+              },
+              "description": "Imports/syncs reviews from Google Business Profile into the Review table for the current business."
+            },
+            "response": []
+          }
+        ]
+      },
+      {
+        "name": "Reviews",
+        "item": [
+          {
+            "name": "List Reviews (Verify Google Imports)",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Authorization",
+                  "value": "Bearer {{token}}",
+                  "type": "text"
+                }
+              ],
+              "url": {
+                "raw": "{{base_url}}/api/reviews",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "reviews"
+                ]
+              },
+              "description": "Lists reviews for the current business. Should show both manual and Google-sourced reviews, including `source` and `external_id` for Google ones."
+            },
+            "response": []
+          }
+        ]
+      }
+    ],
+    "variable": [
+      {
+        "key": "base_url",
+        "value": "http://localhost:8000"
+      },
+      {
+        "key": "token",
+        "value": ""
+      },
+      {
+        "key": "google_code",
+        "value": ""
+      },
+      {
+        "key": "google_state",
+        "value": ""
+      }
+    ]
+  }
+  

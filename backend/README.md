@@ -28,10 +28,11 @@ Backend service for the Local AI Growth Suite built with FastAPI, SQLAlchemy, an
 
 ## Dependencies
 
-In addition to FastAPI, SQLAlchemy, and Alembic, Phase 2 introduces:
+In addition to FastAPI, SQLAlchemy, and Alembic, Phase 3 introduces:
 
 - `passlib[bcrypt]` for password hashing
 - `python-jose[cryptography]` for JWT signing and verification
+- `openai` for generating AI-powered review replies
 
 Install them via `pip install -e .` after updating `pyproject.toml` or run `pip install passlib[bcrypt] python-jose[cryptography]` inside your virtual environment.
 
@@ -97,4 +98,41 @@ Replace payload values as needed.
   ```bash
   curl http://127.0.0.1:8000/api/me \
     -H "Authorization: Bearer <ACCESS_TOKEN>"
+  ```
+
+- **Create review**
+  ```bash
+  curl -X POST http://127.0.0.1:8000/api/reviews \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "rating": 5,
+      "author_name": "Happy Customer",
+      "content": "Fantastic experience!"
+    }'
+  ```
+
+- **List reviews**
+  ```bash
+  curl http://127.0.0.1:8000/api/reviews?limit=20&offset=0 \
+    -H "Authorization: Bearer <ACCESS_TOKEN>"
+  ```
+
+- **Generate AI reply**
+  ```bash
+  curl -X POST http://127.0.0.1:8000/api/reviews/1/generate-reply \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "tone": "friendly",
+      "instructions": "Highlight our extended warranty."
+    }'
+  ```
+
+- **Select reply**
+  ```bash
+  curl -X POST http://127.0.0.1:8000/api/reviews/1/select-reply \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "Content-Type: application/json" \
+    -d '{"reply_id": 2}'
   ```

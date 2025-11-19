@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import auth, users
+from app.routers import auth, business, google, phone, reviews, social, subscription, users
 
 
 def create_app() -> FastAPI:
@@ -32,8 +32,14 @@ def create_app() -> FastAPI:
     api_router = APIRouter(prefix="/api")
     api_router.include_router(auth.router)
     api_router.include_router(users.router)
+    api_router.include_router(reviews.router)
 
     app.include_router(api_router)
+    app.include_router(business.router)
+    app.include_router(google.router)
+    app.include_router(social.router)
+    app.include_router(subscription.router, prefix="/api", tags=["subscription"])
+    app.include_router(phone.router, prefix="/api/phone", tags=["phone"])
 
     return app
 
