@@ -12,15 +12,23 @@ type NavLink = {
 
 export function Layout({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, logout } = useAuth();
+  const { isAuthenticated, isLoading, logout, user } = useAuth();
   const googleStatus = useGoogleStatus();
+  const isAdmin = user?.role === "admin";
 
   const authedLinks: NavLink[] = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/pricing", label: "Pricing" },
+    { href: "/reviews", label: "Reviews" },
+    { href: "/social", label: "Social" },
+    { href: "/phone", label: "Phone" },
     { href: "/content/start", label: "Create Content" },
     { href: "/billing/manage", label: "Billing Portal" },
+    { href: "/business/users", label: "Team" },
   ];
+  if (isAdmin) {
+    authedLinks.push({ href: "/admin", label: "Admin" });
+  }
 
   const publicLinks: NavLink[] = [{ href: "/pricing", label: "Pricing" }];
 
@@ -39,11 +47,15 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
         <nav>
           <ul>
-            {activeLinks.map((link) => (
-              <li key={link.href} className={router.pathname === link.href ? "active" : ""}>
-                <Link href={link.href}>{link.label}</Link>
-              </li>
-            ))}
+            {activeLinks.map((link) => {
+              const isActive =
+                router.pathname === link.href || router.pathname.startsWith(`${link.href}/`);
+              return (
+                <li key={link.href} className={isActive ? "active" : ""}>
+                  <Link href={link.href}>{link.label}</Link>
+                </li>
+              );
+            })}
           </ul>
         </nav>
         {isAuthenticated && !googleStatus.loading && (

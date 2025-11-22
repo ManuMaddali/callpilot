@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -70,4 +70,22 @@ class ForcePlanResponse(BaseModel):
 class BusinessStatusRequest(BaseModel):
     active: bool
     reason: str | None = Field(default=None, max_length=500)
+
+
+class BusinessUserSummary(BaseModel):
+    user_id: int
+    email: str
+    name: str | None = None
+    membership_role: str
+    global_role: str
+    user_created_at: datetime
+    membership_created_at: datetime
+
+
+class BusinessUserListResponse(BaseModel):
+    items: list[BusinessUserSummary]
+
+
+class MembershipRoleUpdateRequest(BaseModel):
+    role: Literal["owner", "staff"]
 

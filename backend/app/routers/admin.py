@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db, require_admin_user
@@ -9,12 +9,15 @@ from app.schemas.admin import (
     BusinessAdminSummary,
     BusinessListResponse,
     BusinessStatusRequest,
+    BusinessUserListResponse,
+    BusinessUserSummary,
     ForcePlanRequest,
     ForcePlanResponse,
+    MembershipRoleUpdateRequest,
 )
 from app.services import admin_service
 
-router = APIRouter(prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(require_admin_user)])
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin_user)])
 
 
 @router.get("/businesses", response_model=BusinessListResponse)
@@ -114,4 +117,44 @@ def update_business_status(
         plan_id=None,
         stripe_status=None,
     )
+
+
+@router.get("/businesses/{business_id}/users", response_model=BusinessUserListResponse)
+def list_business_users(
+    business_id: int,
+    db: Session = Depends(get_db),
+) -> BusinessUserListResponse:
+    items = [
+        BusinessUserSummary(**payload)
+        for payload in admin_service.list_business_users(db, business_id)
+    ]
+    return BusinessUserListResponse(items=items)
+
+
+@router.patch(
+    "/businesses/{business_id}/users/{user_id}/role",
+    response_model=BusinessUserSummary,
+)
+def update_business_user_role(
+    business_id: int,
+    user_id: int,
+    payload: MembershipRoleUpdateRequest,
+    db: Session = Depends(get_db),
+    admin_user=Depends(require_admin_user),
+) -> BusinessUserSummary:
+    try:
+        summary = admin_service.update_membership_role(
+            db,
+            business_id=business_id,
+            user_id=user_id,
+            new_role=payload.role,
+            actor_user_id=admin_user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return BusinessUserSummary(**summary)
 

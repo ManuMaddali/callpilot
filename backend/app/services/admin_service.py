@@ -11,6 +11,8 @@ from app.models import AuditLog, Business, Membership, Subscription, Subscriptio
 from app.services.audit import record_audit_event
 from app.services.usage_metrics import get_usage_summary
 
+ALLOWED_MEMBERSHIP_ROLES = {"owner", "staff"}
+
 
 def list_businesses(db: Session) -> List[Dict[str, Any]]:
     """Return all businesses with subscription metadata."""
@@ -156,6 +158,76 @@ def force_plan_assignment(
     return subscription
 
 
+def list_business_users(db: Session, business_id: int) -> List[Dict[str, Any]]:
+    """Return all memberships + users for the specified business."""
+    business = db.get(Business, business_id)
+    if business is None:
+        raise not_found("Business not found.")
+
+    rows = (
+        db.query(Membership, User)
+        .join(User, Membership.user_id == User.id)
+        .filter(Membership.business_id == business_id)
+        .order_by(Membership.created_at.asc())
+        .all()
+    )
+    if not rows:
+        raise not_found("No users found for this business.")
+
+    return [_serialize_membership_user(membership, user) for membership, user in rows]
+
+
+def update_membership_role(
+    db: Session,
+    *,
+    business_id: int,
+    user_id: int,
+    new_role: str,
+    actor_user_id: int,
+) -> Dict[str, Any]:
+    """Update the membership role for a user within a business."""
+    if new_role not in ALLOWED_MEMBERSHIP_ROLES:
+        raise ValueError("Invalid membership role.")
+
+    business = db.get(Business, business_id)
+    if business is None:
+        raise not_found("Business not found.")
+
+    membership_row = (
+        db.query(Membership, User)
+        .join(User, Membership.user_id == User.id)
+        .filter(Membership.business_id == business_id, Membership.user_id == user_id)
+        .one_or_none()
+    )
+    if membership_row is None:
+        raise not_found("Membership not found.")
+
+    membership, user = membership_row
+    if membership.role == new_role:
+        return _serialize_membership_user(membership, user)
+
+    previous_role = membership.role
+    membership.role = new_role
+    db.add(membership)
+    db.flush()
+
+    record_audit_event(
+        db,
+        business_id=business.id,
+        user_id=actor_user_id,
+        event_type="membership.role_updated",
+        metadata={
+            "target_user_id": user.id,
+            "old_role": previous_role,
+            "new_role": new_role,
+        },
+    )
+
+    db.commit()
+    db.refresh(membership)
+    return _serialize_membership_user(membership, user)
+
+
 def _fetch_owner_emails(db: Session, business_ids: list[int]) -> dict[int, str]:
     if not business_ids:
         return {}
@@ -167,4 +239,16 @@ def _fetch_owner_emails(db: Session, business_ids: list[int]) -> dict[int, str]:
         .all()
     )
     return {business_id: email for business_id, email in rows}
+
+
+def _serialize_membership_user(membership: Membership, user: User) -> Dict[str, Any]:
+    return {
+        "user_id": user.id,
+        "email": user.email,
+        "name": user.name,
+        "membership_role": membership.role,
+        "global_role": user.role,
+        "user_created_at": user.created_at,
+        "membership_created_at": membership.created_at,
+    }
 
