@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import Enum
 from typing import List, Optional
 
 from sqlalchemy import (
@@ -9,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -28,6 +30,12 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    role: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="owner",
+        server_default="owner",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -45,6 +53,7 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    audit_logs: Mapped[List["AuditLog"]] = relationship(back_populates="user")
 
 
 class Business(Base):
@@ -63,6 +72,13 @@ class Business(Base):
         nullable=True,
         index=True,
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="1",
+    )
+    deactivated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     brand_tone: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     brand_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     brand_voice: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -108,6 +124,8 @@ class Business(Base):
         back_populates="business",
         uselist=False,
     )
+    audit_logs: Mapped[List["AuditLog"]] = relationship(back_populates="business")
+    webhook_logs: Mapped[List["WebhookLog"]] = relationship(back_populates="business")
 
 
 class SubscriptionPlan(Base):
@@ -250,7 +268,12 @@ class Membership(Base):
     business_id: Mapped[int] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    role: Mapped[str] = mapped_column(String(50), nullable=False, default="owner")
+    role: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="owner",
+        server_default="owner",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -426,5 +449,45 @@ class PhoneAgentConfig(Base):
     )
 
     business: Mapped["Business"] = relationship(back_populates="phone_agent_config")
+
+
+class AuditLog(Base):
+    """Persistent record of sensitive actions."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[Optional[int]] = mapped_column(ForeignKey("businesses.id", ondelete="SET NULL"), nullable=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    business: Mapped[Optional["Business"]] = relationship(back_populates="audit_logs")
+    user: Mapped[Optional["User"]] = relationship(back_populates="audit_logs")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class WebhookLog(Base):
+    """Track inbound/outbound webhook events."""
+
+    __tablename__ = "webhook_logs"
+    __table_args__ = (Index("ix_webhook_logs_provider_event", "provider", "event_id", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    event_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default="received", server_default="received")
+    payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    business_id: Mapped[Optional[int]] = mapped_column(ForeignKey("businesses.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    business: Mapped[Optional["Business"]] = relationship(back_populates="webhook_logs")
 
 

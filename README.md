@@ -9,7 +9,7 @@ An AI co-pilot for local businesses (restaurants, cafés, salons, barbers, spas)
 - Phase 9 adds full Stripe Billing (Checkout, Portal, Webhooks) tied to those plans.
 - Postman collections ship with every phase for manual testing.
 
-## Feature Timeline (Phases 1–9)
+## Feature Timeline (Phases 1–10)
 | Phase | Focus | Key Capabilities |
 | --- | --- | --- |
 | 1–2 | Auth + Multi-Tenant Core | Email/password signup, JWT login, Business + Membership models, tenant scoping helpers |
@@ -20,6 +20,7 @@ An AI co-pilot for local businesses (restaurants, cafés, salons, barbers, spas)
 | 7 | Phone Agent MVP | Structured business knowledge, AI receptionist text simulation |
 | 8 | Plans & Feature Flags | Plan + Subscription models, seeded plans, endpoint gating (`require_*_feature`) |
 | 9 | Stripe Billing | Checkout & Portal sessions, customer + subscription sync, Stripe webhooks |
+| 10 | Go-To-Market Hardening | Dockerized backend, Postgres-first config, admin panel, observability, Next.js onboarding UI |
 
 ## Subscription Plans
 | Plan | Monthly | Reviews | Social | Phone |
@@ -36,6 +37,8 @@ Endpoints such as `/api/reviews`, `/api/social/*`, and `/api/phone/*` enforce th
 - FastAPI + modern Python typing
 - SQLAlchemy 2.0 ORM, SQLite (dev)
 - Alembic migrations, seeded plans
+- Async-ready SQLAlchemy engine helpers
+- Sentry + structured logging via `logging.ini`
 
 **Authentication**
 - OAuth2PasswordBearer, JWT (python-jose)
@@ -60,33 +63,35 @@ Endpoints such as `/api/reviews`, `/api/social/*`, and `/api/phone/*` enforce th
 backend/
   app/
     main.py                - FastAPI factory + router wiring
-    config.py              - Pydantic settings
-    db.py                  - SQLAlchemy engine/session
-    security.py            - JWT helpers
-    dependencies.py        - Auth + feature flag dependencies
-    models.py              - SQLAlchemy models (User, Business, Plan, Subscription, etc.)
-    schemas.py             - Pydantic v2 schemas
-    core/
-      stripe_client.py     - Configured Stripe SDK access
+    config.py              - Environment-aware settings, DB helpers
+    db.py                  - Sync + async SQLAlchemy engines
+    logger.py              - Sentry init + structured logging
+    middleware/
+      request_logging.py
+      rate_limit.py
+    observability/
+      __init__.py          - Sentry + health init hooks
     routers/
-      auth.py, users.py
-      business.py
-      reviews.py (gated)
-      google.py
-      social.py (gated)
-      phone.py (gated)
+      auth.py, users.py, business.py, reviews.py, social.py, phone.py
       billing.py           - Plan catalog, checkout, portal, subscription summary
+      google.py            - OAuth connect/callback
       stripe_webhooks.py   - Signature-verified Stripe events
+      admin.py             - Internal control panel APIs
     services/
-      ai_reviews.py, social_content.py, phone_agent.py, google_integration.py,
-      billing_service.py
-    schemas/
-      billing.py           - Pydantic models for Billing API
+      ai_reviews.py, social_content.py, phone_agent.py, google_integration.py
+      billing_service.py, notifications.py, audit.py, usage_metrics.py, admin_service.py
   alembic/
     versions/              - Incremental migrations (Phase history)
-  local_ai_growth.db       - Dev SQLite database
+  docker-compose.yml       - API + Postgres + Redis
+  gunicorn_conf.py         - Production server settings
 scripts/
-  seed_stripe_prices.py    - Helper to persist Stripe price IDs onto plans
+  create_admin_user.py
+  seed_stripe_prices.py
+  sync_plans_with_stripe.py
+  check_stripe_plan_consistency.py
+  migrate_business_data.py
+frontend/
+  Next.js dashboard, pricing, onboarding, billing flows
 ```
 
 ## Core Modules
@@ -115,7 +120,9 @@ scripts/
 
 ## Stripe Billing Flow
 1. Authenticated owner chooses a plan via UI → backend calls `POST /api/billing/checkout-session`.
-2. Stripe Checkout creates/updates the subscription and redirects back to the app.
+   - New subscribers receive a Stripe Checkout URL (same behavior as before).
+   - Existing subscribers skip Checkout: we update the existing Stripe subscription in place, reuse the saved payment method, prorate upgrades, and schedule downgrades without re-entering a card.
+2. Stripe Checkout (when needed) creates/updates the subscription and redirects back to the app.
 3. Stripe fires webhooks → `/api/stripe/webhook` verifies signature and calls `billing_service.sync_subscription_from_stripe`.
 4. `Business.subscription` mirrors the Stripe status and mapped `SubscriptionPlan` (`has_reviews`, `has_social`, `has_phone`).
 5. Existing gated routers continue to reference the updated subscription.
@@ -139,16 +146,25 @@ This maps the configured Stripe price IDs to the seeded plans so Checkout can lo
   - Stripe webhook replay with sample payload + signature variable
 - Phase 8 collection (still included) covers feature gating workflows pre-Stripe.
 
-## Roadmap
-1. **Phase 10 – Next.js Dashboard**
-   - Owner UI for reviews, social calendar, phone agent editor
-   - Embedded Stripe portal, multi-tenant analytics
-2. **Future Enhancements**
-   - Real-time voice agent
-   - Content scheduling (Instagram/TikTok/GBP)
-   - Yelp & DoorDash integrations
-   - Call transcription + analytics
-   - Admin control plane
+## Phase 10 Highlights
+
+- **Infrastructure**: Dockerfile, `docker-compose`, Gunicorn config, env templates, Postgres-first settings.
+- **Security**: Owner/staff/admin roles, audit logs, webhook logs, rate limiting, sanitized exceptions.
+- **Observability**: Sentry integration, JSON logs (`logging.ini`), request logging middleware, health checks with DB probe.
+- **Admin panel**: `/api/v1/admin/*` endpoints for business list/detail, plan overrides, usage summaries, webhook log viewing.
+- **Frontend**: Next.js app with login, dashboard, pricing + plan upgrade flow, billing success/cancel screens, billing portal launcher, Google onboarding, and “Start generating content” gating.
+- **Scripts**: Admin bootstrap, Stripe sync/consistency, business data migration helpers.
+- **Docs**: Deployment playbook (`docs/deployment.md`), public API guide (`docs/api/public-openapi.md`), Postman collection for admin APIs.
+
+## Developer Workflow
+
+- `make dev` – run FastAPI locally
+- `make build/start/stop` – Docker Compose lifecycle
+- `make migrate` – Alembic `upgrade head`
+- `make lint`, `make typecheck`, `make test`
+- Frontend: `cd frontend && npm install && npm run dev`
+
+See `docs/deployment.md` for Docker/Render/Fly instructions and `frontend/README.md` for the Next.js stack.
 
 ## Status
-Phases 1–9 are fully implemented, gated, Stripe-synced, and manually tested. Backend is production-ready for the upcoming frontend dashboard.
+All Phase 10 objectives are in place; backend + frontend are production-ready with deployment, monitoring, and admin tooling.

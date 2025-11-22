@@ -29,9 +29,9 @@ class CreateCheckoutSessionRequest(BaseModel):
 
 
 class CreateCheckoutSessionResponse(BaseModel):
-    """Response with a Stripe Checkout URL."""
+    """Response indicating whether a redirect is required for checkout."""
 
-    checkout_url: str
+    checkout_url: Optional[str] = None
 
 
 class CreatePortalSessionResponse(BaseModel):

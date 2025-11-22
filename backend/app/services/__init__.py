@@ -1,7 +1,13 @@
 """Service layer modules exposed for convenience imports."""
 
-from . import billing_service
+from . import admin_service, audit, billing_service, notifications, usage_metrics
 
-__all__ = ["billing_service"]
+__all__ = [
+    "admin_service",
+    "audit",
+    "billing_service",
+    "notifications",
+    "usage_metrics",
+]
 
 

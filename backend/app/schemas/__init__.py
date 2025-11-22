@@ -32,6 +32,7 @@ class UserResponse(BaseModel):
     id: int
     email: str
     name: Optional[str]
+    role: str
     created_at: datetime
 
 
@@ -43,6 +44,7 @@ class BusinessResponse(BaseModel):
     id: int
     name: str
     category: str
+    is_active: bool
     brand_tone: Optional[str]
     brand_description: Optional[str]
     brand_voice: Optional[str]

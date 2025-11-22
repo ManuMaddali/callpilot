@@ -8,7 +8,7 @@ from app.models import Business
 from app.schemas import BrandSettingsResponse, BrandSettingsUpdate
 
 router = APIRouter(
-    prefix="/api/business",
+    prefix="/business",
     tags=["business"],
     dependencies=[Depends(get_current_user)],
 )

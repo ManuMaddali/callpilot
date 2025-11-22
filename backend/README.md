@@ -22,13 +22,16 @@ Backend service for the Local AI Growth Suite built with FastAPI, SQLAlchemy, an
    pip install -e .
    ```
 
-3. Configure environment variables. The application reads settings from the environment and an optional `.env` file in `backend/`:
-   - `DATABASE_URL`: SQLAlchemy-compatible connection string.
-   - `SECRET_KEY`: Secret used to sign JWTs (defaults to `change-me-in-production`).
-   - **Stripe (Phase 9):**
-     - `STRIPE_API_KEY`, `STRIPE_PUBLIC_KEY`, `STRIPE_WEBHOOK_SECRET`
-     - `STRIPE_CHECKOUT_SUCCESS_URL`, `STRIPE_CHECKOUT_CANCEL_URL`, `STRIPE_PORTAL_RETURN_URL`
-     - `STRIPE_PRICE_BASIC_REVIEWS`, `STRIPE_PRICE_SOCIAL_PRO`, `STRIPE_PRICE_CALL_AGENT`, `STRIPE_PRICE_FULL_SUITE`
+3. Copy the sample environment file (dotfiles cannot be committed in this workspace):
+   ```bash
+   cp env.example .env
+   ```
+   Update values for Stripe, Google, Sentry, database credentials, etc. Production deployments can start from `env.production` (rename to `.env.production` on your machine).
+
+4. (Optional) Launch Postgres/Redis + API via Docker:
+   ```bash
+   docker compose up --build
+   ```
 
 ## Dependencies
 
@@ -42,15 +45,29 @@ Install them via `pip install -e .` after updating `pyproject.toml` or run `pip 
 
 ## Running the Application
 
-Start the development server with Uvicorn:
+### FastAPI (local venv)
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 8000
 ```
 
-API base path: `http://127.0.0.1:8000/api`. The health check remains at `http://127.0.0.1:8000/health`.
+API base path: `http://127.0.0.1:8000/api/v1`. Health check: `http://127.0.0.1:8000/health`.
 
-## Stripe Billing (Phase 9)
+### Make targets
+
+From repo root:
+
+| Command        | Description                         |
+| -------------- | ----------------------------------- |
+| `make dev`     | FastAPI auto-reload server          |
+| `make build`   | Build Docker images                 |
+| `make start`   | `docker compose up`                 |
+| `make migrate` | Run `alembic upgrade head`          |
+| `make lint`    | Ruff lint                           |
+| `make typecheck` | mypy                             |
+| `make test`    | pytest                              |
+
+## Stripe Billing
 
 1. Apply migrations (adds Stripe columns and `subscriptions` updates):
    ```bash
@@ -97,9 +114,9 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ## Database Migrations
 
-Alembic is configured to use the same settings as the application. Ensure `DATABASE_URL` is set before running commands.
+Alembic shares settings with the app via `app.config`. `ALEMBIC_DATABASE_URL` overrides the default.
 
-- Autogenerate a revision when models change:
+- Autogenerate a revision:
   ```bash
   alembic revision --autogenerate -m "describe changes"
   ```
@@ -109,14 +126,26 @@ Alembic is configured to use the same settings as the application. Ensure `DATAB
   alembic upgrade head
   ```
 
-- Roll back (example):
+- Roll back:
   ```bash
   alembic downgrade -1
   ```
 
-The Phase 2 migration lives in `alembic/versions/202411170001_add_user_business_membership.py` and creates the `users`, `businesses`, and `memberships` tables.
-
 ## Sample API Usage
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `python -m scripts.create_admin_user --email admin@example.com` | Bootstrap the first platform admin and associated business |
+| `python -m scripts.seed_stripe_prices` | Persist `STRIPE_PRICE_*` env vars into DB plans |
+| `python -m scripts.sync_plans_with_stripe` | Pull metadata (price, currency, product IDs) from Stripe |
+| `python -m scripts.check_stripe_plan_consistency` | Compare DB vs live Stripe configuration |
+| `python -m scripts.migrate_business_data --export backup.json` | Export or import business summaries |
+
+## Deployment Docs
+
+- `../docs/deployment.md` – Docker, Render, and Fly.io instructions
+- `../docs/api/public-openapi.md` – Publishing OpenAPI + Postman collections
 
 Replace payload values as needed.
 

@@ -45,8 +45,9 @@ class GoogleAPIError(RuntimeError):
     """Raised when Google API calls fail."""
 
 
-def _require_google_credentials() -> Tuple[str, str, str, List[str]]:
-    settings = get_settings()
+def _require_google_credentials(settings=None) -> Tuple[str, str, str, List[str]]:
+    if settings is None:
+        settings = get_settings()
     client_id = settings.GOOGLE_CLIENT_ID
     client_secret = settings.GOOGLE_CLIENT_SECRET
     redirect_uri = settings.GOOGLE_REDIRECT_URI
@@ -60,11 +61,12 @@ def _require_google_credentials() -> Tuple[str, str, str, List[str]]:
     return client_id, client_secret, redirect_uri, scopes
 
 
-def _encode_state(business: Business, user: User) -> str:
+def _encode_state(business: Business, user: User, ttl_minutes: int = 10) -> str:
+    expires_at = datetime.now(tz=timezone.utc) + timedelta(minutes=ttl_minutes)
     payload = {
         "business_id": business.id,
         "user_id": user.id,
-        "ts": int(datetime.now(tz=timezone.utc).timestamp()),
+        "exp": int(expires_at.timestamp()),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -76,8 +78,10 @@ def _decode_state(state: str) -> dict[str, Any]:
         raise GoogleAuthError("Invalid OAuth state parameter.") from exc
 
 
-def build_google_auth_url(business: Business, user: User) -> str:
-    client_id, _, redirect_uri, scopes = _require_google_credentials()
+def build_google_auth_url(db: Session, business: Business, user: User) -> str:
+    _ = db  # kept for future auditing/logging hooks that may need the db session
+    settings = get_settings()
+    client_id, _, redirect_uri, scopes = _require_google_credentials(settings)
     state = _encode_state(business, user)
 
     params = {
@@ -96,15 +100,25 @@ def build_google_auth_url(business: Business, user: User) -> str:
     return f"{GOOGLE_AUTH_ENDPOINT}?{query}"
 
 
+def resolve_business_from_state(db: Session, state: str) -> Business:
+    decoded_state = _decode_state(state)
+    business_id = decoded_state.get("business_id")
+    if not business_id:
+        raise GoogleAuthError("OAuth state missing business context.")
+
+    business = db.query(Business).filter(Business.id == business_id).one_or_none()
+    if business is None:
+        raise GoogleAuthError("Business associated with OAuth state not found.")
+
+    return business
+
+
 def exchange_code_for_tokens(
     db: Session,
-    business: Business,
     code: str,
     state: str,
 ) -> GoogleIntegration:
-    decoded_state = _decode_state(state)
-    if decoded_state.get("business_id") != business.id:
-        raise GoogleAuthError("Business mismatch in OAuth callback.")
+    business = resolve_business_from_state(db, state)
 
     client_id, client_secret, redirect_uri, _ = _require_google_credentials()
 

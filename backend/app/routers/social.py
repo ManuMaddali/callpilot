@@ -24,7 +24,7 @@ from app.schemas import (
 from app.services.social_content import generate_social_content_for_business
 
 router = APIRouter(
-    prefix="/api/social",
+    prefix="/social",
     tags=["social"],
     dependencies=[Depends(require_social_feature)],
 )

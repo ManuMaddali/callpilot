@@ -22,7 +22,7 @@ from app.services.phone_agent import (
     upsert_phone_agent_config,
 )
 
-router = APIRouter(dependencies=[Depends(require_phone_feature)])
+router = APIRouter(prefix="/phone", tags=["phone"], dependencies=[Depends(require_phone_feature)])
 
 
 @router.post("/context", response_model=PhoneAgentConfigOut)

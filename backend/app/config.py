@@ -1,53 +1,88 @@
+from enum import Enum
 from functools import lru_cache
+from pathlib import Path
+from typing import List
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(str, Enum):
+    """Supported deployment environments."""
+
+    LOCAL = "local"
+    DEV = "dev"
+    STAGING = "staging"
+    PRODUCTION = "production"
 
 
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", ".env.local"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
     )
 
+    APP_NAME: str = Field(default="Local AI Growth Suite API", description="Public-facing application name.")
+    ENV: Environment = Field(default=Environment.LOCAL, description="Deployment environment identifier.")
+    API_VERSION: str = Field(default="v1", description="Semantic API version exposed via routing.")
+    API_HOST: str = Field(default="0.0.0.0", description="Bind host for ASGI server.")
+    API_PORT: int = Field(default=8000, description="Port exposed by the ASGI server.")
+    API_BASE_URL: str = Field(default="http://localhost:8000", description="Public base URL for the API.")
+    FRONTEND_URL: str = Field(default="http://localhost:3000", description="Primary frontend origin.")
+    ALLOWED_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"], description="CORS origins.")
+    ALLOW_CREDENTIALS: bool = Field(default=True, description="Allow CORS credential headers.")
+
+    SECRET_KEY: str = Field(default="change-me-in-production", description="Secret used for signing JWT tokens.")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, description="JWT expiration minutes.")
+
     DATABASE_URL: str = Field(
         default="postgresql+psycopg2://postgres:postgres@localhost:5432/local_ai_growth",
         description="SQLAlchemy-compatible database URL.",
     )
-    APP_NAME: str = Field(
-        default="Local AI Growth Suite API",
-        description="Public-facing application name.",
-    )
-    SECRET_KEY: str = Field(
-        default="change-me-in-production",
-        description="Secret used for signing JWT access tokens.",
-    )
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
-        default=60,
-        description="Default expiration for JWT access tokens (minutes).",
-    )
-    ENV: str = Field(
-        default="local",
-        description="Deployment environment identifier.",
-    )
-    OPENAI_API_KEY: str | None = Field(
+    ASYNC_DATABASE_URL: str | None = Field(
         default=None,
-        description="OpenAI API key for AI-generated review replies.",
+        description="Optional async SQLAlchemy connection string. Derived when omitted.",
     )
-    GOOGLE_CLIENT_ID: str | None = Field(
+    USE_SQLITE_FOR_LOCAL: bool = Field(
+        default=False,
+        description="When true and ENV=local, use SQLite file specified by SQLITE_PATH.",
+    )
+    SQLITE_PATH: str = Field(
+        default="local_ai_growth.db",
+        description="Path to SQLite database for local development fallbacks.",
+    )
+    ALEMBIC_DATABASE_URL: str | None = Field(
         default=None,
-        description="OAuth client ID for Google integrations.",
+        description="Optional override for Alembic migrations.",
     )
-    GOOGLE_CLIENT_SECRET: str | None = Field(
-        default=None,
-        description="OAuth client secret for Google integrations.",
-    )
+    DB_POOL_SIZE: int = Field(default=5, description="SQLAlchemy connection pool size.")
+    DB_MAX_OVERFLOW: int = Field(default=10, description="Max overflow connections for SQLAlchemy.")
+    DB_POOL_TIMEOUT: int = Field(default=30, description="Seconds to wait for a connection from the pool.")
+    DB_ECHO: bool = Field(default=False, description="Enable SQL echo for debugging.")
+
+    LOG_LEVEL: str = Field(default="INFO", description="Application log level.")
+    ENABLE_REQUEST_LOGGING: bool = Field(default=True, description="Toggle request logging middleware.")
+    REQUEST_LOG_EXCLUDE_PATHS: List[str] = Field(default_factory=lambda: ["/health"], description="Paths ignored by request logs.")
+    REQUEST_ID_HEADER: str = Field(default="x-request-id", description="Header used to correlate logs.")
+    ENABLE_RATE_LIMITING: bool = Field(default=False, description="Toggle API rate limiting middleware.")
+    RATE_LIMIT_REQUESTS: int = Field(default=120, description="Number of requests allowed per window.")
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, description="Window size in seconds.")
+    RATE_LIMIT_REDIS_URL: str | None = Field(default=None, description="Redis connection string for rate limiting.")
+
+    SENTRY_DSN: str | None = Field(default=None, description="Sentry DSN for error reporting.")
+    SENTRY_ENVIRONMENT: str | None = Field(default=None, description="Sentry environment label.")
+    SENTRY_TRACES_SAMPLE_RATE: float = Field(default=0.1, description="Sample rate for tracing.")
+    SENTRY_PROFILES_SAMPLE_RATE: float = Field(default=0.1, description="Sample rate for profiling.")
+
+    OPENAI_API_KEY: str | None = Field(default=None, description="OpenAI API key for AI-generated review replies.")
+    GOOGLE_CLIENT_ID: str | None = Field(default=None, description="OAuth client ID for Google integrations.")
+    GOOGLE_CLIENT_SECRET: str | None = Field(default=None, description="OAuth client secret for Google integrations.")
     GOOGLE_REDIRECT_URI: str | None = Field(
-        default="http://localhost:8000/api/google/callback",
+        default="http://localhost:8000/api/v1/google/oauth/callback",
         description="Redirect URI registered with Google for OAuth callbacks.",
     )
     GOOGLE_SCOPES: str = Field(
@@ -58,10 +93,8 @@ class Settings(BaseSettings):
         ),
         description="Comma-separated list of Google OAuth scopes.",
     )
-    STRIPE_API_KEY: str | None = Field(
-        default=None,
-        description="Secret Stripe API key used for server-side calls.",
-    )
+
+    STRIPE_API_KEY: str | None = Field(default=None, description="Secret Stripe API key used for server-side calls.")
     STRIPE_PUBLIC_KEY: str | None = Field(
         default=None,
         description="Publishable Stripe key exposed to the frontend when needed.",
@@ -98,6 +131,65 @@ class Settings(BaseSettings):
         default=None,
         description="Stripe price ID for the Full Suite plan.",
     )
+
+    GUNICORN_WORKERS: int = Field(default=4, description="Gunicorn worker count.")
+    GUNICORN_THREADS: int = Field(default=1, description="Gunicorn threads per worker.")
+    GUNICORN_TIMEOUT: int = Field(default=60, description="Gunicorn worker timeout seconds.")
+
+    ADMIN_EMAILS: List[str] = Field(default_factory=list, description="Emails seeded with admin role.")
+    ADMIN_EMAIL_DOMAINS: List[str] = Field(default_factory=list, description="Domains automatically granted admin access.")
+    ENABLE_AUDIT_LOGGING: bool = Field(default=True, description="Toggle audit logging for sensitive events.")
+    FEATURE_REVIEWS_ENABLED: bool = Field(default=True, description="Feature flag for reviews engine.")
+    FEATURE_SOCIAL_ENABLED: bool = Field(default=True, description="Feature flag for social engine.")
+    FEATURE_PHONE_ENABLED: bool = Field(default=True, description="Feature flag for phone agent.")
+
+    @property
+    def alembic_url(self) -> str:
+        """Return the database URL to be used by Alembic."""
+        return self.ALEMBIC_DATABASE_URL or self.DATABASE_URL
+
+    @property
+    def is_production(self) -> bool:
+        """Return True when running in a prod-like environment."""
+        return self.ENV in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def sqlite_sync_url(self) -> str:
+        """Return the SQLite sync URL."""
+        return f"sqlite+pysqlite:///{Path(self.SQLITE_PATH).expanduser().resolve()}"
+
+    @property
+    def sqlite_async_url(self) -> str:
+        """Return the SQLite async URL."""
+        return f"sqlite+aiosqlite:///{Path(self.SQLITE_PATH).expanduser().resolve()}"
+
+    @property
+    def sync_database_url(self) -> str:
+        """Return the runtime sync database URL with env-specific overrides."""
+        if self.ENV == Environment.LOCAL and self.USE_SQLITE_FOR_LOCAL:
+            return self.sqlite_sync_url
+        return self.DATABASE_URL
+
+    @property
+    def async_database_url(self) -> str:
+        """Derive an async SQLAlchemy URL when not explicitly provided."""
+        if self.ENV == Environment.LOCAL and self.USE_SQLITE_FOR_LOCAL:
+            return self.sqlite_async_url
+        if self.ASYNC_DATABASE_URL:
+            return self.ASYNC_DATABASE_URL
+        if self.DATABASE_URL.startswith("postgresql+psycopg2://"):
+            return self.DATABASE_URL.replace("postgresql+psycopg2://", "postgresql+asyncpg://", 1)
+        if self.DATABASE_URL.startswith("postgresql://"):
+            return self.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+        if self.DATABASE_URL.startswith("mysql+pymysql://"):
+            return self.DATABASE_URL.replace("mysql+pymysql://", "mysql+aiomysql://", 1)
+        return self.DATABASE_URL
+
+    @field_validator("LOG_LEVEL")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        """Normalize log level to uppercase."""
+        return value.upper()
 
 
 @lru_cache

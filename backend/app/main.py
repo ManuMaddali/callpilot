@@ -1,46 +1,76 @@
+from __future__ import annotations
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
-from app.routers import auth, billing, business, google, phone, reviews, social, stripe_webhooks, users
+from app.db import SessionLocal
+from app.logger import configure_observability
+from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.request_logging import RequestLoggingMiddleware
+from app.routers import admin, auth, billing, business, google, phone, reviews, social, stripe_webhooks, users
 
 
 def create_app() -> FastAPI:
     """Application factory for the FastAPI app."""
     settings = get_settings()
+    configure_observability(settings)
 
-    app = FastAPI(title=settings.APP_NAME)
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.API_VERSION,
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
-        allow_credentials=True,
+        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_credentials=settings.ALLOW_CREDENTIALS,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RequestLoggingMiddleware)
+    app.add_middleware(RateLimitMiddleware)
 
     root_router = APIRouter()
 
     @root_router.get("/health", summary="Health check")
     def read_health() -> dict[str, str]:
-        """Return basic service health details."""
+        """Return service health along with database connectivity."""
+        db_status = "ok"
+        try:
+            with SessionLocal() as session:
+                session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            db_status = "error"
+
         refreshed_settings = get_settings()
-        return {"status": "ok", "app": refreshed_settings.APP_NAME}
+        return {
+            "status": "ok" if db_status == "ok" else "degraded",
+            "database": db_status,
+            "app": refreshed_settings.APP_NAME,
+            "environment": refreshed_settings.ENV.value,
+        }
 
     app.include_router(root_router)
 
-    api_router = APIRouter(prefix="/api")
+    api_router = APIRouter(prefix=f"/api/{settings.API_VERSION}")
     api_router.include_router(auth.router)
     api_router.include_router(users.router)
     api_router.include_router(reviews.router)
+    api_router.include_router(business.router)
+    api_router.include_router(google.router)
+    api_router.include_router(social.router)
+    api_router.include_router(billing.router)
+    api_router.include_router(stripe_webhooks.router)
+    api_router.include_router(phone.router)
+    api_router.include_router(admin.router)
 
     app.include_router(api_router)
-    app.include_router(business.router)
-    app.include_router(google.router)
-    app.include_router(social.router)
-    app.include_router(billing.router)
-    app.include_router(stripe_webhooks.router)
-    app.include_router(phone.router, prefix="/api/phone", tags=["phone"])
+    app.include_router(google.legacy_router)
 
     return app
 

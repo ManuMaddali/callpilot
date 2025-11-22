@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from functools import lru_cache
+from typing import Dict, Optional, Set
 
 import stripe
 from sqlalchemy import select
@@ -16,11 +17,57 @@ logger = logging.getLogger(__name__)
 
 ACTIVE_STATUSES = {"trialing", "active", "past_due"}
 
+PLAN_TIER_ORDER = {
+    "basic_reviews": 1,
+    "social_pro": 2,
+    "call_agent": 3,
+    "full_suite": 4,
+}
+
+_PLAN_NAME_TO_KEY = {
+    "basic reviews": "basic_reviews",
+    "social pro": "social_pro",
+    "call agent": "call_agent",
+    "full suite": "full_suite",
+}
+
 
 def get_available_plans(db: Session) -> list[SubscriptionPlan]:
     """Return all publicly selectable plans ordered by price."""
     stmt = select(SubscriptionPlan).order_by(SubscriptionPlan.price_monthly.asc())
     return db.scalars(stmt).all()
+
+
+def get_feature_flags_for_plan(
+    plan: Optional[SubscriptionPlan],
+    price_id: Optional[str] = None,
+) -> Dict[str, bool]:
+    """Return feature flags for the provided plan or price identifier."""
+    plan_key = _derive_plan_key(plan, price_id)
+    return get_feature_flags_for_plan_key(plan_key)
+
+
+def get_feature_flags_for_plan_key(plan_key: Optional[str]) -> Dict[str, bool]:
+    """Return feature flags derived from a canonical plan key."""
+    if not plan_key:
+        return {"has_reviews": False, "has_social": False, "has_phone": False}
+
+    tier = PLAN_TIER_ORDER.get(plan_key, 0)
+    return {
+        "has_reviews": tier >= PLAN_TIER_ORDER["basic_reviews"],
+        "has_social": tier >= PLAN_TIER_ORDER["social_pro"],
+        "has_phone": tier >= PLAN_TIER_ORDER["call_agent"],
+    }
+
+
+def _plan_tier(plan_key: Optional[str]) -> int:
+    if not plan_key:
+        return 0
+    return PLAN_TIER_ORDER.get(plan_key, 0)
+
+
+def _is_upgrade(current_plan_key: Optional[str], target_plan_key: Optional[str]) -> bool:
+    return _plan_tier(target_plan_key) > _plan_tier(current_plan_key)
 
 
 def ensure_stripe_customer(db: Session, business: Business, contact_email: Optional[str]) -> str:
@@ -64,7 +111,46 @@ def create_checkout_session(
     plan: SubscriptionPlan,
     contact_email: Optional[str],
 ) -> str:
-    """Create a Stripe Checkout session for the given plan selection."""
+    """
+    Ensure the business is subscribed to the requested plan.
+
+    Returns a Checkout URL when a new subscription is required. When the business
+    already has an active Stripe subscription we modify it in place, reuse the
+    saved payment method, and return None (no redirect needed).
+    """
+
+    existing_subscription = (
+        db.query(Subscription)
+        .filter(Subscription.business_id == business.id)
+        .order_by(Subscription.id.asc())
+        .first()
+    )
+
+    if (
+        existing_subscription
+        and existing_subscription.stripe_subscription_id
+        and existing_subscription.is_active
+        and plan.stripe_price_id
+    ):
+        updated = _update_existing_subscription(
+            db=db,
+            business=business,
+            plan=plan,
+            subscription_record=existing_subscription,
+        )
+        if updated:
+            return None
+
+    return _create_checkout_session(db, business, plan, contact_email)
+
+
+def _create_checkout_session(
+    db: Session,
+    business: Business,
+    plan: SubscriptionPlan,
+    contact_email: Optional[str],
+) -> str:
+    """Create a Stripe Checkout session for new subscriptions or missing customers."""
 
     if not plan.stripe_price_id:
         raise ValueError("This plan is not yet configured with a Stripe price ID.")
@@ -101,6 +187,75 @@ def create_checkout_session(
         raise RuntimeError("Unable to create Stripe Checkout session.") from exc
 
     return session["url"]
+
+
+def _update_existing_subscription(
+    db: Session,
+    business: Business,
+    plan: SubscriptionPlan,
+    subscription_record: Subscription,
+) -> bool:
+    if not plan.stripe_price_id:
+        raise ValueError("This plan is not yet configured with a Stripe price ID.")
+
+    stripe_client = get_stripe()
+
+    try:
+        subscription = stripe_client.Subscription.retrieve(
+            subscription_record.stripe_subscription_id,
+            expand=["items.data.price"],
+        )
+    except stripe.error.StripeError as exc:
+        logger.exception(
+            "Unable to retrieve Stripe subscription %s for business_id=%s",
+            subscription_record.stripe_subscription_id,
+            business.id,
+        )
+        raise RuntimeError("Unable to modify Stripe subscription.") from exc
+
+    items = subscription.get("items", {}).get("data") if isinstance(subscription.get("items"), dict) else None
+    if items is None and hasattr(subscription.get("items"), "data"):
+        items = subscription["items"].data
+    items = items or []
+    if not items:
+        raise RuntimeError("Stripe subscription has no items to modify.")
+
+    primary_item = items[0]
+    current_price = primary_item.get("price") or {}
+    current_price_id = current_price.get("id")
+
+    if current_price_id == plan.stripe_price_id:
+        # Already on the requested plan.
+        return True
+
+    current_plan_key = _get_plan_key_from_price(current_price_id)
+    target_plan_key = _derive_plan_key(plan, plan.stripe_price_id)
+    is_upgrade = _is_upgrade(current_plan_key, target_plan_key)
+    proration_behavior = "create_prorations" if is_upgrade else "none"
+    payment_behavior = "default_incomplete" if is_upgrade else "allow_incomplete"
+
+    try:
+        updated_subscription = stripe_client.Subscription.modify(
+            subscription["id"],
+            items=[
+                {
+                    "id": primary_item["id"],
+                    "price": plan.stripe_price_id,
+                }
+            ],
+            proration_behavior=proration_behavior,
+            payment_behavior=payment_behavior,
+        )
+    except stripe.error.StripeError as exc:
+        logger.exception(
+            "Stripe subscription update failed for business_id=%s plan_id=%s",
+            business.id,
+            plan.id,
+        )
+        raise RuntimeError("Unable to update Stripe subscription.") from exc
+
+    sync_subscription_from_stripe(db, updated_subscription)
+    return True
 
 
 def create_billing_portal_session(business: Business) -> str:
@@ -188,13 +343,31 @@ def sync_subscription_from_stripe(db: Session, stripe_subscription: dict) -> Non
                 price_id,
             )
 
-    subscription_stmt = select(Subscription).where(Subscription.business_id == business.id)
-    subscription = db.scalar(subscription_stmt)
+    subscription = (
+        db.query(Subscription)
+        .filter(Subscription.business_id == business.id)
+        .order_by(Subscription.id.asc())
+        .first()
+    )
     if subscription is None:
         subscription = Subscription(business_id=business.id)
 
+    incoming_status = (data.get("status") or "incomplete").lower()
+    if (
+        subscription.stripe_subscription_id
+        and subscription.stripe_subscription_id != subscription_id
+        and incoming_status not in ACTIVE_STATUSES
+    ):
+        logger.info(
+            "Ignoring stale Stripe subscription event for business_id=%s subscription_id=%s",
+            business.id,
+            subscription_id,
+        )
+        return
+
+    previous_stripe_subscription_id = subscription.stripe_subscription_id
     subscription.stripe_subscription_id = subscription_id
-    subscription.stripe_status = (data.get("status") or "incomplete").lower()
+    subscription.stripe_status = incoming_status
     subscription.cancel_at_period_end = bool(data.get("cancel_at_period_end"))
     subscription.is_active = subscription.stripe_status in ACTIVE_STATUSES
 
@@ -207,7 +380,114 @@ def sync_subscription_from_stripe(db: Session, stripe_subscription: dict) -> Non
         subscription.plan_id = subscription_plan.id
 
     db.add(subscription)
+    db.flush()
+
+    if subscription.is_active:
+        _deactivate_other_subscriptions(
+            db=db,
+            business=business,
+            keep_subscription=subscription,
+            previous_subscription_id=previous_stripe_subscription_id,
+        )
+
     db.commit()
     db.refresh(subscription)
 
 
+def _deactivate_other_subscriptions(
+    db: Session,
+    business: Business,
+    keep_subscription: Subscription,
+    previous_subscription_id: Optional[str],
+) -> None:
+    """Cancel and mark inactive any other subscriptions tied to this business."""
+    stripe_client = get_stripe()
+    cancel_ids: Set[str] = set()
+
+    if previous_subscription_id and previous_subscription_id != keep_subscription.stripe_subscription_id:
+        cancel_ids.add(previous_subscription_id)
+
+    other_subscriptions = (
+        db.query(Subscription)
+        .filter(Subscription.business_id == business.id, Subscription.id != keep_subscription.id)
+        .all()
+    )
+
+    for other in other_subscriptions:
+        if other.stripe_subscription_id and other.stripe_subscription_id != keep_subscription.stripe_subscription_id:
+            cancel_ids.add(other.stripe_subscription_id)
+        other.is_active = False
+        other.stripe_status = "canceled"
+        other.cancel_at_period_end = False
+        if not other.current_period_end:
+            other.current_period_end = datetime.now(timezone.utc)
+
+    db.flush()
+
+    if business.stripe_customer_id:
+        try:
+            remote_subscriptions = stripe_client.Subscription.list(
+                customer=business.stripe_customer_id,
+                status="all",
+                limit=100,
+            )
+            for remote in remote_subscriptions.auto_paging_iter():
+                remote_id = remote.get("id")
+                if not remote_id or remote_id == keep_subscription.stripe_subscription_id:
+                    continue
+                if remote.get("status") in ACTIVE_STATUSES:
+                    cancel_ids.add(remote_id)
+        except stripe.error.StripeError:
+            logger.warning(
+                "Unable to enumerate Stripe subscriptions for customer_id=%s",
+                business.stripe_customer_id,
+                exc_info=True,
+            )
+
+    for sub_id in cancel_ids:
+        _cancel_stripe_subscription(stripe_client, sub_id)
+
+
+def _cancel_stripe_subscription(stripe_client, subscription_id: str) -> None:
+    """Best-effort cancellation of a Stripe subscription."""
+    try:
+        stripe_client.Subscription.delete(subscription_id)
+        logger.info("Canceled legacy Stripe subscription %s", subscription_id)
+    except stripe.error.InvalidRequestError as exc:
+        # Ignore missing subscriptions
+        if getattr(exc, "code", "") != "resource_missing":
+            logger.warning("Failed to cancel Stripe subscription %s", subscription_id, exc_info=True)
+    except stripe.error.StripeError:
+        logger.warning("Stripe API error while canceling subscription %s", subscription_id, exc_info=True)
+
+
+def _derive_plan_key(plan: Optional[SubscriptionPlan], price_id: Optional[str]) -> Optional[str]:
+    if plan:
+        name_key = _PLAN_NAME_TO_KEY.get(plan.name.strip().lower())
+        if name_key:
+            return name_key
+        if plan.stripe_price_id:
+            key = _get_plan_key_from_price(plan.stripe_price_id)
+            if key:
+                return key
+    if price_id:
+        return _get_plan_key_from_price(price_id)
+    return None
+
+
+@lru_cache
+def _price_id_map() -> Dict[str, str]:
+    settings = get_settings()
+    mapping = {
+        getattr(settings, "STRIPE_PRICE_BASIC_REVIEWS", None): "basic_reviews",
+        getattr(settings, "STRIPE_PRICE_SOCIAL_PRO", None): "social_pro",
+        getattr(settings, "STRIPE_PRICE_CALL_AGENT", None): "call_agent",
+        getattr(settings, "STRIPE_PRICE_FULL_SUITE", None): "full_suite",
+    }
+    return {price_id: key for price_id, key in mapping.items() if price_id}
+
+
+def _get_plan_key_from_price(price_id: Optional[str]) -> Optional[str]:
+    if not price_id:
+        return None
+    return _price_id_map().get(price_id)

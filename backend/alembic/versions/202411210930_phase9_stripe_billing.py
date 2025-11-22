@@ -105,7 +105,7 @@ def upgrade() -> None:
             "cancel_at_period_end",
             sa.Boolean(),
             nullable=False,
-            server_default=sa.text("0"),
+            server_default=sa.text("false"),
         ),
     )
     op.add_column(
@@ -114,7 +114,7 @@ def upgrade() -> None:
             "is_active",
             sa.Boolean(),
             nullable=False,
-            server_default=sa.text("0"),
+            server_default=sa.text("false"),
         ),
     )
     op.add_column(
@@ -168,7 +168,7 @@ def downgrade() -> None:
             "active",
             sa.Boolean(),
             nullable=False,
-            server_default=sa.text("1"),
+            server_default=sa.text("true"),
         ),
     )
 

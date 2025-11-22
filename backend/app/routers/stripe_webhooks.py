@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.core.stripe_client import get_stripe
 from app.db import get_db
+from app.models import Business, Subscription, WebhookLog
 from app.services import billing_service
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/stripe", tags=["stripe"])
+router = APIRouter(prefix="/stripe", tags=["stripe"])
 
 
 @router.post("/webhook", status_code=status.HTTP_200_OK)
@@ -44,6 +45,17 @@ async def handle_stripe_webhook(request: Request, db: Session = Depends(get_db))
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid Stripe signature.") from exc
 
     stripe_client = get_stripe()
+    event_payload = (
+        event.to_dict_recursive() if hasattr(event, "to_dict_recursive") else event
+    )
+    business_id = _find_business_id(db, event_payload)
+    webhook_log = _record_webhook(
+        db,
+        provider="stripe",
+        event_id=event.get("id"),
+        payload=event_payload,
+        business_id=business_id,
+    )
     event_type = event["type"]
     handled = False
 
@@ -72,6 +84,45 @@ async def handle_stripe_webhook(request: Request, db: Session = Depends(get_db))
     else:
         logger.info("Unhandled Stripe webhook event type: %s", event_type)
 
+    webhook_log.status = "handled" if handled else "ignored"
+    db.add(webhook_log)
+    db.commit()
+
     return {"received": True, "handled": handled}
+
+
+def _record_webhook(db: Session, provider: str, event_id: str, payload: dict, business_id: int | None) -> WebhookLog:
+    log = WebhookLog(
+        provider=provider,
+        event_id=event_id,
+        payload=payload,
+        business_id=business_id,
+        status="received",
+    )
+    db.add(log)
+    db.flush()
+    return log
+
+
+def _find_business_id(db: Session, payload: dict) -> int | None:
+    data_object = (payload.get("data") or {}).get("object") or {}
+    stripe_subscription_id = data_object.get("id") if data_object.get("object") == "subscription" else data_object.get("subscription")
+    stripe_customer_id = data_object.get("customer")
+
+    if stripe_subscription_id:
+        subscription = (
+            db.query(Subscription)
+            .filter(Subscription.stripe_subscription_id == stripe_subscription_id)
+            .one_or_none()
+        )
+        if subscription:
+            return subscription.business_id
+
+    if stripe_customer_id:
+        business = db.query(Business).filter(Business.stripe_customer_id == stripe_customer_id).one_or_none()
+        if business:
+            return business.id
+
+    return None
 
 

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_business, get_current_user, get_db
 from app.models import Business, Subscription, SubscriptionPlan, User
+from app.exceptions import external_service_error
 from app.schemas.billing import (
     CreateCheckoutSessionRequest,
     CreateCheckoutSessionResponse,
@@ -15,8 +16,11 @@ from app.schemas.billing import (
     SubscriptionSummaryResponse,
 )
 from app.services import billing_service
+from app.services.billing_service import get_feature_flags_for_plan
+from app.services.audit import record_audit_event
+from app.services.notifications import notify_stripe_error
 
-router = APIRouter(prefix="/api/billing", tags=["billing"])
+router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 @router.get("/plans", response_model=list[PlanResponse])
@@ -29,7 +33,23 @@ def list_plans(
     _ = current_user
     _ = current_business
     plans = billing_service.get_available_plans(db)
-    return [PlanResponse.model_validate(plan) for plan in plans]
+    responses: list[PlanResponse] = []
+    for plan in plans:
+        flags = get_feature_flags_for_plan(plan)
+        responses.append(
+            PlanResponse(
+                id=plan.id,
+                name=plan.name,
+                description=plan.description,
+                price_monthly=plan.price_monthly,
+                currency=plan.currency,
+                has_reviews=flags["has_reviews"],
+                has_social=flags["has_social"],
+                has_phone=flags["has_phone"],
+                stripe_price_id=plan.stripe_price_id,
+            )
+        )
+    return responses
 
 
 @router.post("/checkout-session", response_model=CreateCheckoutSessionResponse, status_code=status.HTTP_201_CREATED)
@@ -57,9 +77,21 @@ def create_checkout_session_endpoint(
             contact_email=current_user.email,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This plan is not currently available for checkout.",
+        ) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        notify_stripe_error({"business_id": current_business.id, "plan_id": plan.id, "error": str(exc)})
+        raise external_service_error("Stripe") from exc
+
+    record_audit_event(
+        db,
+        business_id=current_business.id,
+        user_id=current_user.id,
+        event_type="billing.checkout_session.created",
+        metadata={"plan_id": plan.id, "plan_name": plan.name},
+    )
 
     return CreateCheckoutSessionResponse(checkout_url=checkout_url)
 
@@ -77,9 +109,21 @@ def create_billing_portal_session_endpoint(
     try:
         portal_url = billing_service.create_billing_portal_session(current_business)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Billing portal is unavailable until a subscription exists.",
+        ) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        notify_stripe_error({"business_id": current_business.id, "error": str(exc)})
+        raise external_service_error("Stripe") from exc
+
+    record_audit_event(
+        db,
+        business_id=current_business.id,
+        user_id=current_user.id,
+        event_type="billing.portal_session.created",
+        metadata={"business_id": current_business.id},
+    )
 
     return CreatePortalSessionResponse(portal_url=portal_url)
 
@@ -106,6 +150,7 @@ def get_subscription_summary(
         )
 
     plan = subscription.plan
+    flags = get_feature_flags_for_plan(plan)
     return SubscriptionSummaryResponse(
         plan_id=plan.id,
         plan_name=plan.name,
@@ -114,9 +159,9 @@ def get_subscription_summary(
         current_period_end=subscription.current_period_end,
         cancel_at_period_end=subscription.cancel_at_period_end,
         feature_flags=SubscriptionFeatureFlags(
-            has_reviews=plan.has_reviews,
-            has_social=plan.has_social,
-            has_phone=plan.has_phone,
+            has_reviews=flags["has_reviews"],
+            has_social=flags["has_social"],
+            has_phone=flags["has_phone"],
         ),
     )
 
