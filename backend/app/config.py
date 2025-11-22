@@ -112,7 +112,7 @@ class Settings(BaseSettings):
         description="Return URL after canceling Stripe Checkout.",
     )
     STRIPE_PORTAL_RETURN_URL: str | None = Field(
-        default="http://localhost:3000/billing/manage",
+        default="http://localhost:3000/billing/portal-return",
         description="Destination after closing the Stripe Billing Portal.",
     )
     STRIPE_PRICE_BASIC_REVIEWS: str | None = Field(
