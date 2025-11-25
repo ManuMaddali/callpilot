@@ -30,67 +30,107 @@ export function Layout({ children }: { children: ReactNode }) {
     authedLinks.push({ href: "/admin", label: "Admin" });
   }
 
-  const publicLinks: NavLink[] = [{ href: "/pricing", label: "Pricing" }];
+  const publicLinks: NavLink[] = [
+    { href: "/pricing", label: "Pricing" },
+    { href: "/signup", label: "Sign up" },
+  ];
 
   const activeLinks = isAuthenticated ? authedLinks : publicLinks;
+
+  const isRouteActive = (href: string) =>
+    router.pathname === href || router.pathname.startsWith(`${href}/`);
+
+  const activeSection =
+    activeLinks.find((link) => isRouteActive(link.href))?.label ?? "Local AI Growth Suite";
+
+  const userInitial = (user?.name?.charAt(0) ?? user?.email?.charAt(0) ?? "?").toUpperCase();
 
   const handleLogout = () => {
     logout();
     void router.push("/");
   };
 
-  return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="brand">
-          <Link href="/">Local AI Growth Suite</Link>
+  const renderGoogleStatus = () => {
+    if (!isAuthenticated || googleStatus.loading) {
+      return null;
+    }
+
+    if (googleStatus.connected) {
+      return (
+        <span className="app-pill app-pill--success">
+          Google Connected ✓
+          {googleStatus.account_name && (
+            <span className="text-muted">{googleStatus.account_name}</span>
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <Link href="/onboarding/google" className="app-pill app-pill--accent">
+        Connect Google
+      </Link>
+    );
+  };
+
+  const renderAuthActions = () => {
+    if (isAuthenticated) {
+      return (
+        <div className="flex items-center gap-2">
+          <button type="button" className="app-avatar" aria-label={user?.email ?? "Account"}>
+            {userInitial}
+          </button>
+          <button type="button" className="app-logout" onClick={handleLogout}>
+            Log out
+          </button>
         </div>
-        <nav>
-          <ul>
-            {activeLinks.map((link) => {
-              const isActive =
-                router.pathname === link.href || router.pathname.startsWith(`${link.href}/`);
-              return (
-                <li key={link.href} className={isActive ? "active" : ""}>
-                  <Link href={link.href}>{link.label}</Link>
-                </li>
-              );
-            })}
-          </ul>
+      );
+    }
+
+    return (
+      <Link href="/login" className="app-login">
+        Log in
+      </Link>
+    );
+  };
+
+  return (
+    <div className="app-shell flex flex-col md:flex-row">
+      <aside className="app-sidebar">
+        <div>
+          <Link href="/" className="text-lg font-semibold text-text">
+            Local AI Growth Suite
+          </Link>
+          <p className="mt-1 text-sm text-muted">AI growth copilot for local businesses</p>
+        </div>
+        <nav className="app-nav">
+          {activeLinks.map((link) => {
+            const isActive = isRouteActive(link.href);
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={`app-nav-link ${isActive ? "app-nav-link--active" : ""}`}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
-        {isAuthenticated && !googleStatus.loading && (
-          <div className="google-status-indicator">
-            {googleStatus.connected ? (
-              <span className="text-green-400 font-medium">
-                Google Connected ✓
-                {googleStatus.account_name && (
-                  <span className="muted" style={{ marginLeft: "0.25rem" }}>
-                    {googleStatus.account_name}
-                  </span>
-                )}
-              </span>
-            ) : (
-              <Link href="/onboarding/google" className="text-blue-400">
-                Connect Google
-              </Link>
-            )}
+      </aside>
+      <div className="app-main flex flex-1 flex-col">
+        <header className="app-header">
+          <div className="space-y-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Current section</p>
+            <h1 className="text-2xl font-semibold text-text">{activeSection}</h1>
           </div>
-        )}
-        {!isLoading && (
-          <div>
-            {isAuthenticated ? (
-              <button type="button" onClick={handleLogout}>
-                Log out
-              </button>
-            ) : (
-              <Link href="/login">
-                <button type="button">Log in</button>
-              </Link>
-            )}
+          <div className="flex flex-wrap items-center gap-3">
+            {renderGoogleStatus()}
+            {!isLoading && renderAuthActions()}
           </div>
-        )}
-      </header>
-      <main className="app-content">{children}</main>
+        </header>
+        <main className="app-content">{children}</main>
+      </div>
     </div>
   );
 }

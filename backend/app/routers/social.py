@@ -4,24 +4,42 @@ import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.dependencies import (
+    STAFF_ROLES,
     get_current_business,
     get_current_user,
     get_db,
     require_social_feature,
+    require_business_role,
 )
-from app.models import Business, SocialPost, User
+from app.models import Business, SocialCampaign, SocialPost, SocialVideo, SocialVideoIdea, User
 from app.schemas import (
     SocialContentType,
-    SocialGenerateRequest,
-    SocialGenerateResponse,
-    SocialPlatform,
+    SocialPlatform as LegacySocialPlatform,
     SocialPostListResponse,
     SocialPostOut,
 )
-from app.services.social_content import generate_social_content_for_business
+from app.schemas.social import (
+    CampaignGoalsRequest,
+    CampaignGoalsResponse,
+    SocialCampaignDetailResponse,
+    SocialCampaignOut,
+    SocialGenerateRequest,
+    SocialGenerateResponse,
+    SocialMediaAnalyzeRequest,
+    SocialMediaAnalyzeResponse,
+    SocialVideoIdeaOut,
+    SocialVideoRenderRequest,
+    SocialVideoRenderResponse,
+    SocialVideoResponse,
+)
+from app.services.social_ai import (
+    analyze_media_asset,
+    generate_social_video_ideas,
+    suggest_campaign_goals,
+)
 
 router = APIRouter(
     prefix="/social",
@@ -31,26 +49,177 @@ router = APIRouter(
 
 
 @router.post("/generate", response_model=SocialGenerateResponse, status_code=status.HTTP_200_OK)
-def generate_social_posts(
+def generate_social_ideas_endpoint(
     payload: SocialGenerateRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_business: Business = Depends(get_current_business),
 ) -> SocialGenerateResponse:
-    """Generate AI-crafted social content for the current business."""
-    _ = current_user  # authenticated via dependency
+    """Generate structured short-form video ideas grouped by platform."""
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
     try:
-        posts = generate_social_content_for_business(db=db, business=current_business, params=payload)
+        response = generate_social_video_ideas(db=db, business=current_business, request=payload)
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
-    serialized = [_serialize_social_post(post) for post in posts if post.business_id == current_business.id]
-    return SocialGenerateResponse(posts=serialized)
+    return response
+
+
+@router.get(
+    "/campaigns/{campaign_id}",
+    response_model=SocialCampaignDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_social_campaign(
+    campaign_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> SocialCampaignDetailResponse:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    campaign = (
+        db.query(SocialCampaign)
+        .options(selectinload(SocialCampaign.ideas))
+        .filter(
+            SocialCampaign.id == campaign_id,
+            SocialCampaign.business_id == current_business.id,
+        )
+        .first()
+    )
+    if not campaign:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found.")
+
+    videos = sorted(campaign.ideas, key=lambda idea: (idea.platform, idea.order_index))
+    return SocialCampaignDetailResponse(
+        campaign=SocialCampaignOut.model_validate(campaign),
+        videos=[SocialVideoIdeaOut.model_validate(idea) for idea in videos],
+    )
+
+
+@router.post(
+    "/ideas/{idea_id}/render",
+    response_model=SocialVideoRenderResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def queue_social_video_render(
+    idea_id: int,
+    payload: SocialVideoRenderRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> SocialVideoRenderResponse:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    idea = (
+        db.query(SocialVideoIdea)
+        .filter(
+            SocialVideoIdea.id == idea_id,
+            SocialVideoIdea.business_id == current_business.id,
+        )
+        .first()
+    )
+    if not idea:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found.")
+
+    video = SocialVideo(
+        idea_id=idea.id,
+        business_id=current_business.id,
+        status="queued",
+        provider=payload.provider,
+    )
+    db.add(video)
+    db.commit()
+    db.refresh(video)
+
+    return SocialVideoRenderResponse(video_id=video.id, status=video.status)
+
+
+@router.get(
+    "/videos/{video_id}",
+    response_model=SocialVideoResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_social_video(
+    video_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> SocialVideoResponse:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    video = (
+        db.query(SocialVideo)
+        .filter(
+            SocialVideo.id == video_id,
+            SocialVideo.business_id == current_business.id,
+        )
+        .first()
+    )
+    if not video:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found.")
+
+    return video
+
+
+@router.post("/media/analyze", response_model=SocialMediaAnalyzeResponse, status_code=status.HTTP_200_OK)
+def analyze_media_endpoint(
+    payload: SocialMediaAnalyzeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> SocialMediaAnalyzeResponse:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    try:
+        return analyze_media_asset(business=current_business, request=payload)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post("/campaign/goals", response_model=CampaignGoalsResponse, status_code=status.HTTP_200_OK)
+def suggest_campaign_goals_endpoint(
+    payload: CampaignGoalsRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> CampaignGoalsResponse:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    try:
+        return suggest_campaign_goals(business=current_business, request=payload)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
 @router.get("/posts", response_model=SocialPostListResponse, status_code=status.HTTP_200_OK)
 def list_social_posts(
-    platform: Optional[SocialPlatform] = Query(
+    platform: Optional[LegacySocialPlatform] = Query(
         None,
         description="Filter posts by platform (instagram, tiktok, google_business).",
     ),
@@ -93,7 +262,7 @@ def _serialize_social_post(post: SocialPost) -> SocialPostOut:
 
     return SocialPostOut(
         id=post.id or 0,
-        platform=SocialPlatform(post.platform),
+        platform=LegacySocialPlatform(post.platform),
         content_type=SocialContentType(post.content_type),
         title=post.title,
         body=post.body,

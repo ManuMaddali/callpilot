@@ -6,6 +6,13 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.social import (
+    CampaignGoalsRequest,
+    CampaignGoalsResponse,
+    SocialMediaAnalyzeRequest,
+    SocialMediaAnalyzeResponse,
+)
+
 
 class SignupRequest(BaseModel):
     """Request body for creating a new user and business."""
@@ -45,11 +52,19 @@ class BusinessResponse(BaseModel):
     name: str
     category: str
     is_active: bool
+    onboarding_complete: bool
     brand_tone: Optional[str]
     brand_description: Optional[str]
     brand_voice: Optional[str]
     reply_length_preference: Optional[str]
     default_reply_signature: Optional[str]
+
+
+class BusinessVerticalType(str, Enum):
+    restaurant = "restaurant"
+    barbershop = "barbershop"
+    nail_salon = "nail_salon"
+    other = "other"
 
 
 class BrandSettingsUpdate(BaseModel):
@@ -75,6 +90,82 @@ class BrandSettingsResponse(BaseModel):
     brand_voice: Optional[str] = None
     reply_length_preference: Optional[str] = None
     default_reply_signature: Optional[str] = None
+
+
+class BusinessProfileResponse(BaseModel):
+    """Structured onboarding profile for a business."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: Optional[int] = None
+    business_id: int
+    vertical_type: BusinessVerticalType = BusinessVerticalType.other
+    target_audience: Optional[str] = None
+    price_level: Optional[str] = None
+    city: Optional[str] = None
+    tagline: Optional[str] = None
+    voice_casual_to_formal: Optional[int] = Field(None, ge=0, le=10)
+    voice_playful_to_serious: Optional[int] = Field(None, ge=0, le=10)
+    voice_luxury_to_budget: Optional[int] = Field(None, ge=0, le=10)
+    voice_guardrails: Optional[str] = None
+    cuisine_types: Optional[List[str]] = None
+    top_dishes: Optional[List[str]] = None
+    signature_dish: Optional[str] = None
+    supports_dine_in: Optional[bool] = None
+    supports_takeout: Optional[bool] = None
+    supports_delivery: Optional[bool] = None
+    core_services_barber: Optional[List[str]] = None
+    vibe: Optional[str] = None
+    core_services_nail: Optional[List[str]] = None
+    style_keywords: Optional[List[str]] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class BusinessProfileUpsert(BaseModel):
+    """Payload for creating or updating the onboarding profile."""
+
+    vertical_type: Optional[BusinessVerticalType] = None
+    target_audience: Optional[str] = None
+    price_level: Optional[str] = None
+    city: Optional[str] = None
+    tagline: Optional[str] = None
+    voice_casual_to_formal: Optional[int] = Field(None, ge=0, le=10)
+    voice_playful_to_serious: Optional[int] = Field(None, ge=0, le=10)
+    voice_luxury_to_budget: Optional[int] = Field(None, ge=0, le=10)
+    voice_guardrails: Optional[str] = None
+    cuisine_types: Optional[List[str]] = None
+    top_dishes: Optional[List[str]] = None
+    signature_dish: Optional[str] = None
+    supports_dine_in: Optional[bool] = None
+    supports_takeout: Optional[bool] = None
+    supports_delivery: Optional[bool] = None
+    core_services_barber: Optional[List[str]] = None
+    vibe: Optional[str] = None
+    core_services_nail: Optional[List[str]] = None
+    style_keywords: Optional[List[str]] = None
+
+
+class OnboardingStatusResponse(BaseModel):
+    """Lightweight onboarding flag used to guard navigation."""
+
+    onboarding_complete: bool
+    vertical_type: Optional[BusinessVerticalType] = None
+    city: Optional[str] = None
+    has_profile: bool
+
+
+class OnboardingTaglineRequest(BaseModel):
+    vertical_type: BusinessVerticalType
+    business_name: Optional[str] = None
+    target_audience: Optional[str] = None
+    city: Optional[str] = None
+    price_level: Optional[str] = None
+    vibe: Optional[str] = None
+
+
+class OnboardingTaglineResponse(BaseModel):
+    tagline: str
 
 
 class AuthResponse(BaseModel):

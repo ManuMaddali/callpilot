@@ -1,39 +1,47 @@
 import Link from "next/link";
 
+import { SocialWorkspace } from "../components/social/SocialWorkspace";
 import { withProtectedPage } from "../components/ProtectedRoute";
 import { useTenant } from "../hooks/useTenant";
+import { isFeatureEnabled } from "../lib/featureFlags";
 
 function SocialPage() {
-  const { subscription, loading } = useTenant();
-  const hasSocial = subscription?.feature_flags.has_social;
+  const { subscription, loading, error, refresh } = useTenant();
+  const hasAccess = isFeatureEnabled(subscription, "social");
 
-  return (
-    <div className="card space-y-4">
-      <h1>Social content workspace</h1>
-      <p className="muted">
-        Generate AI-powered social posts, reuse brand tone, and schedule content. This page links back to the dashboard
-        workflow while giving you a quick status check.
-      </p>
-      {loading ? (
-        <p className="muted">Loading subscription details…</p>
-      ) : hasSocial ? (
-        <p className="text-green-300">Social content is enabled for your plan.</p>
-      ) : (
-        <p className="text-yellow-300">
-          Social tools are locked. Upgrade via{" "}
-          <Link className="link" href="/pricing">
-            Pricing
-          </Link>{" "}
-          to unlock scheduling and templates.
+  if (loading) {
+    return <p className="muted">Loading your subscription…</p>;
+  }
+
+  if (error) {
+    return (
+      <div className="card">
+        <p className="muted">{error}</p>
+        <button type="button" onClick={refresh}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!hasAccess) {
+    return (
+      <div className="card">
+        <h1>Unlock Social ideas</h1>
+        <p className="muted">
+          Your current plan doesn&apos;t include the Social AI workspace. Upgrade to start generating multi-platform
+          video ideas.
         </p>
-      )}
-      <div>
-        <Link className="link" href="/dashboard">
-          Go back to dashboard
+        <Link href="/pricing">
+          <button type="button" className="btn-primary">
+            View plans
+          </button>
         </Link>
       </div>
-    </div>
-  );
+    );
+  }
+
+  return <SocialWorkspace />;
 }
 
 export default withProtectedPage(SocialPage);

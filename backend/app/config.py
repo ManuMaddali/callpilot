@@ -132,6 +132,28 @@ class Settings(BaseSettings):
         description="Stripe price ID for the Full Suite plan.",
     )
 
+    SUPABASE_URL: str | None = Field(default=None, description="Supabase project URL.")
+    SUPABASE_SERVICE_ROLE_KEY: str | None = Field(
+        default=None,
+        description="Service role key used for server-side Supabase Storage operations.",
+    )
+    SUPABASE_STORAGE_BUCKET: str = Field(
+        default="social-assets",
+        description="Supabase Storage bucket used for uploaded media.",
+    )
+    SUPABASE_STORAGE_FOLDER: str = Field(
+        default="uploads",
+        description="Folder/prefix within the Supabase bucket for media assets.",
+    )
+    SUPABASE_SIGNED_URL_EXPIRES: int = Field(
+        default=300,
+        description="Expiration for Supabase signed upload URLs in seconds.",
+    )
+    SUPABASE_MAX_FILE_SIZE: int = Field(
+        default=10 * 1024 * 1024,
+        description="Maximum allowed upload size in bytes.",
+    )
+
     GUNICORN_WORKERS: int = Field(default=4, description="Gunicorn worker count.")
     GUNICORN_THREADS: int = Field(default=1, description="Gunicorn threads per worker.")
     GUNICORN_TIMEOUT: int = Field(default=60, description="Gunicorn worker timeout seconds.")
@@ -142,6 +164,10 @@ class Settings(BaseSettings):
     FEATURE_REVIEWS_ENABLED: bool = Field(default=True, description="Feature flag for reviews engine.")
     FEATURE_SOCIAL_ENABLED: bool = Field(default=True, description="Feature flag for social engine.")
     FEATURE_PHONE_ENABLED: bool = Field(default=True, description="Feature flag for phone agent.")
+    LOCAL_FORCE_ALL_FEATURES: bool = Field(
+        default=True,
+        description="When ENV=local, automatically grant all feature flags regardless of subscription plan.",
+    )
 
     @property
     def alembic_url(self) -> str:

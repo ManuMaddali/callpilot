@@ -9,6 +9,7 @@ type Props = {
   onRefresh?: () => void | Promise<void>;
   editable?: boolean;
   onRoleChange?: (userId: number, role: MembershipRole) => Promise<void>;
+  hideMeta?: boolean;
 };
 
 const ROLE_OPTIONS: { label: string; value: MembershipRole }[] = [
@@ -17,10 +18,10 @@ const ROLE_OPTIONS: { label: string; value: MembershipRole }[] = [
 ];
 
 const ROLE_BADGE_CLASS: Record<string, string> = {
-  owner: "bg-indigo-900 text-indigo-100 border border-indigo-700",
-  staff: "bg-slate-800 text-slate-100 border border-slate-600",
-  admin: "bg-emerald-900 text-emerald-100 border border-emerald-700",
-  default: "bg-gray-800 text-gray-200 border border-gray-600",
+  owner: "bg-accent-soft text-accent-strong",
+  staff: "bg-surface-alt text-text",
+  admin: "bg-success/10 text-success",
+  default: "bg-surface-alt text-text",
 };
 
 function formatDate(value: string) {
@@ -51,6 +52,7 @@ export function BusinessUserTable({
   onRefresh,
   editable = false,
   onRoleChange,
+  hideMeta = false,
 }: Props) {
   const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
   const editableRoles = ROLE_OPTIONS.map((option) => option.value);
@@ -75,76 +77,75 @@ export function BusinessUserTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h3 className="text-lg font-semibold">Team members</h3>
-          <p className="muted text-sm">
-            {editable
-              ? "View and adjust per-business roles."
-              : "Read-only roster of everyone with access to this workspace."}
-          </p>
-        </div>
-        {onRefresh && (
-          <button
-            type="button"
-            className="rounded border border-gray-700 bg-gray-900 px-3 py-1 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-60"
-            disabled={loading}
-            onClick={() => {
-              const maybePromise = onRefresh();
-              if (maybePromise instanceof Promise) {
-                void maybePromise;
-              }
-            }}
-          >
-            Refresh
-          </button>
-        )}
-      </div>
+      {!hideMeta && (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-semibold text-text">Team members</h3>
+              <p className="muted text-sm">
+                {editable
+                  ? "View and adjust per-business roles."
+                  : "Read-only roster of everyone with access to this workspace."}
+              </p>
+            </div>
+            {onRefresh && (
+              <button
+                type="button"
+                className="secondary text-xs font-semibold"
+                disabled={loading}
+                onClick={() => {
+                  const maybePromise = onRefresh();
+                  if (maybePromise instanceof Promise) {
+                    void maybePromise;
+                  }
+                }}
+              >
+                Refresh
+              </button>
+            )}
+          </div>
 
-      <div className="flex flex-wrap gap-6 text-sm text-gray-300">
-        <div>
-          <span className="text-xl font-semibold text-white">{counts.total}</span> members
-        </div>
-        <div>
-          <span className="text-lg font-semibold text-white">{counts.owners}</span> owners
-        </div>
-        <div>
-          <span className="text-lg font-semibold text-white">{counts.staff}</span> staff
-        </div>
-      </div>
+          <div className="grid gap-3 text-sm sm:grid-cols-3">
+            <div className="rounded-2xl border border-border bg-surface-alt px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Total members</p>
+              <p className="text-lg font-semibold text-text">{counts.total}</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-surface-alt px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Owners</p>
+              <p className="text-lg font-semibold text-text">{counts.owners}</p>
+            </div>
+            <div className="rounded-2xl border border-border bg-surface-alt px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Staff</p>
+              <p className="text-lg font-semibold text-text">{counts.staff}</p>
+            </div>
+          </div>
+        </>
+      )}
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-800">
+      <div className="rounded-2xl border border-border">
         {loading ? (
-          <p className="p-4 text-sm text-gray-400">Loading roster…</p>
+          <p className="p-4 text-sm text-muted">Loading roster…</p>
         ) : users.length === 0 ? (
-          <p className="p-4 text-sm text-gray-400">No users found for this business.</p>
+          <p className="p-4 text-sm text-muted">No users found for this business.</p>
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-900 text-xs uppercase text-gray-400">
-              <tr>
-                <th className="py-3 pl-4 pr-4 text-left">User</th>
-                <th className="py-3 pr-4 text-left">Membership role</th>
-                <th className="py-3 pr-4 text-left">Global role</th>
-                <th className="py-3 pr-4 text-left">Joined business</th>
-                <th className="py-3 pr-4 text-left">User created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user, index) => (
-                <tr
-                  key={user.user_id}
-                  className={index % 2 === 0 ? "bg-gray-950" : "bg-gray-900"}
-                >
-                  <td className="py-4 pl-4 pr-4 align-top">
-                    <div className="font-medium text-white">{user.name || "Unnamed user"}</div>
-                    <div className="text-xs text-gray-400">{user.email}</div>
-                  </td>
-                  <td className="py-4 pr-4 align-top">
+          <div className="divide-y divide-border">
+            {users.map((user) => (
+              <div
+                key={user.user_id}
+                className="flex flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between"
+              >
+                <div>
+                  <p className="font-semibold text-text">{user.name || "Unnamed user"}</p>
+                  <p className="text-sm text-muted">{user.email}</p>
+                </div>
+                <div className="grid w-full gap-2 md:w-auto md:grid-cols-2 md:items-center">
+                  <div className="flex flex-col gap-1 text-sm">
+                    <span className="text-xs uppercase tracking-wide text-muted">Membership role</span>
                     {editable && editableRoles.includes(user.membership_role as MembershipRole) ? (
                       <select
-                        className="w-full rounded border border-gray-700 bg-gray-950 px-2 py-1 text-sm"
+                        className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text"
                         value={user.membership_role as MembershipRole}
                         disabled={updatingUserId === user.user_id}
                         onChange={(event) =>
@@ -160,20 +161,25 @@ export function BusinessUserTable({
                     ) : (
                       <RoleBadge label={user.membership_role} tone={user.membership_role} />
                     )}
-                  </td>
-                  <td className="py-4 pr-4 align-top">
+                  </div>
+                  <div className="flex flex-col gap-1 text-sm">
+                    <span className="text-xs uppercase tracking-wide text-muted">Global role</span>
                     <RoleBadge label={user.global_role} tone={user.global_role} />
-                  </td>
-                  <td className="py-4 pr-4 align-top text-gray-200">
-                    {formatDate(user.membership_created_at)}
-                  </td>
-                  <td className="py-4 pr-4 align-top text-gray-200">
-                    {formatDate(user.user_created_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                </div>
+                <div className="grid gap-2 text-sm text-text md:grid-cols-2">
+                  <div>
+                    <span className="text-xs uppercase tracking-wide text-muted">Joined business</span>
+                    <p>{formatDate(user.membership_created_at)}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs uppercase tracking-wide text-muted">User created</span>
+                    <p>{formatDate(user.user_created_at)}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Environment, get_settings
 from app.dependencies import get_current_business, get_current_user, get_db
 from app.models import Business, Subscription, SubscriptionPlan, User
 from app.exceptions import external_service_error
@@ -140,17 +141,24 @@ def get_subscription_summary(
     subscription_stmt = select(Subscription).where(Subscription.business_id == current_business.id)
     subscription = db.scalar(subscription_stmt)
 
+    settings = get_settings()
     if subscription is None or subscription.plan is None:
         return SubscriptionSummaryResponse(
             stripe_status=subscription.stripe_status if subscription else None,
             is_active=bool(subscription.is_active) if subscription else False,
             current_period_end=subscription.current_period_end if subscription else None,
             cancel_at_period_end=subscription.cancel_at_period_end if subscription else False,
-            feature_flags=SubscriptionFeatureFlags(has_reviews=False, has_social=False, has_phone=False),
+            feature_flags=SubscriptionFeatureFlags(
+                has_reviews=bool(settings.LOCAL_FORCE_ALL_FEATURES and settings.ENV == Environment.LOCAL),
+                has_social=bool(settings.LOCAL_FORCE_ALL_FEATURES and settings.ENV == Environment.LOCAL),
+                has_phone=bool(settings.LOCAL_FORCE_ALL_FEATURES and settings.ENV == Environment.LOCAL),
+            ),
         )
 
     plan = subscription.plan
     flags = get_feature_flags_for_plan(plan)
+    if settings.ENV == Environment.LOCAL and settings.LOCAL_FORCE_ALL_FEATURES:
+        flags = {"has_reviews": True, "has_social": True, "has_phone": True}
     return SubscriptionSummaryResponse(
         plan_id=plan.id,
         plan_name=plan.name,

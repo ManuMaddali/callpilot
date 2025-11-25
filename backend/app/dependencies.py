@@ -1,5 +1,28 @@
 from __future__ import annotations
 
+# ---------------------------------------------------------------------------
+# Feature Gate Summary (for onboarding/social upload debugging)
+# ---------------------------------------------------------------------------
+# - All feature checks funnel through require_* functions below, which call
+#   `_ensure_feature_enabled(feature_attr=...)`.
+# - Social uploads (and every /social route) include `Depends(require_social_feature)`
+#   in their router definition (see `app/routers/uploads.py` and `app/routers/social.py`),
+#   so they look for the `has_social` flag on the current business subscription.
+# - The only feature attrs in use are:
+#     * "has_reviews"  -> Reviews workspace & APIs
+#     * "has_social"   -> Social workspace, uploads, generation
+#     * "has_phone"    -> Phone agent features
+# - These attributes come directly from `SubscriptionPlan` rows (columns
+#   `has_reviews`, `has_social`, `has_phone`). The FastAPI dependency checks
+#   `current_business.subscription.plan` and raises:
+#     "Social content feature is not enabled for your current plan."
+#   when `has_social` is false or the subscription is missing/inactive.
+# - Plan tiers are derived in `app/services/billing_service.py` via
+#   `PLAN_TIER_ORDER` (basic_reviews/social_pro/call_agent/full_suite). In prod
+#   the Stripe webhook moves businesses between plans; locally we can override
+#   via the `LOCAL_FORCE_ALL_FEATURES` setting or by editing the `plans` table.
+# ---------------------------------------------------------------------------
+
 from typing import Annotated, Callable
 
 from fastapi import Depends, HTTPException, status
@@ -7,6 +30,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
+from app.config import Environment, get_settings
 from app.db import get_db
 from app.models import Business, Membership, User
 from app.exceptions import forbidden
@@ -108,6 +132,9 @@ def _ensure_feature_enabled(
     feature_attr: str,
     error_detail: str,
 ) -> None:
+    settings = get_settings()
+    if settings.ENV == Environment.LOCAL and settings.LOCAL_FORCE_ALL_FEATURES:
+        return
     subscription = current_business.subscription
     if (
         not subscription

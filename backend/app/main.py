@@ -10,7 +10,20 @@ from app.db import SessionLocal
 from app.logger import configure_observability
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_logging import RequestLoggingMiddleware
-from app.routers import admin, auth, billing, business, google, phone, reviews, social, stripe_webhooks, users
+from app.routers import (
+    admin,
+    auth,
+    billing,
+    business,
+    google,
+    onboarding,
+    phone,
+    reviews,
+    social,
+    stripe_webhooks,
+    uploads,
+    users,
+)
 
 
 def create_app() -> FastAPI:
@@ -63,7 +76,9 @@ def create_app() -> FastAPI:
     api_router.include_router(reviews.router)
     api_router.include_router(business.router)
     api_router.include_router(google.router)
+    api_router.include_router(onboarding.router)
     api_router.include_router(social.router)
+    api_router.include_router(uploads.router)
     api_router.include_router(billing.router)
     api_router.include_router(stripe_webhooks.router)
     api_router.include_router(phone.router)

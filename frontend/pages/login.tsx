@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 
@@ -39,36 +40,48 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="card" style={{ maxWidth: "400px" }}>
-      <h1>Login</h1>
-      <p className="muted">Enter the email and password you created during onboarding.</p>
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
-        {error && <p className="muted">{error}</p>}
-        <button type="submit" disabled={submitting}>
-          {submitting ? "Signing in…" : "Login"}
-        </button>
-      </form>
-      {isAuthenticated && (
-        <p className="muted" style={{ marginTop: "1rem" }}>
-          Redirecting…
-        </p>
-      )}
+    <div className="min-h-screen flex items-center justify-center bg-bg px-4 py-8">
+      <div className="card w-full max-w-md space-y-6">
+        <div className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold text-text">Log in to Local AI Growth Suite</h1>
+          <p className="muted">Enter the email and password you created during onboarding.</p>
+        </div>
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <button type="submit" disabled={submitting} className="w-full">
+            {submitting ? "Signing in…" : "Log in"}
+          </button>
+        </form>
+        {isAuthenticated && <p className="muted text-center text-sm">Redirecting…</p>}
+        {!isAuthenticated && (
+          <p className="muted text-center text-xs">
+            Don&apos;t have an account?{" "}
+            <Link href="/signup" className="text-accent font-medium">
+              Sign up
+            </Link>
+          </p>
+        )}
+      </div>
     </div>
   );
 }

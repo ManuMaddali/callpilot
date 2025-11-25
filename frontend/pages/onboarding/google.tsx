@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
 
@@ -35,18 +36,30 @@ function GoogleOnboardingPage() {
   };
 
   return (
-    <div className="card">
-    <h1>Connect Google Reviews</h1>
-      <p className="muted">
-        Securely connect your Google Business Profile so we can sync reviews and respond with AI.
-      </p>
-      {error && <p className="muted">{error}</p>}
-      <button type="button" onClick={handleConnect} disabled={loading}>
-        {loading ? "Preparing…" : "Connect Google"}
-      </button>
-      <p className="muted" style={{ marginTop: "1rem" }}>
-        You will be redirected to Google to authorize access. Once finished you&apos;ll return here automatically.
-      </p>
+    <div className="min-h-screen bg-bg px-4 py-12">
+      <div className="mx-auto flex max-w-4xl items-center justify-center">
+        <div className="card w-full max-w-md space-y-4 text-center">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Onboarding · Google</p>
+            <h1 className="text-2xl font-semibold text-text">Connect your Google Business Profile</h1>
+            <p className="muted">
+              Sync reviews, send AI-powered replies, and unlock local SEO insights by linking your Business Profile.
+            </p>
+          </div>
+          {error && (
+            <div className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
+          )}
+          <button type="button" onClick={handleConnect} disabled={loading} className="w-full justify-center">
+            {loading ? "Preparing…" : "Connect Google"}
+          </button>
+          <p className="muted text-sm">
+            You&apos;ll be redirected to Google to authorize access. Once you finish, we&apos;ll bring you right back here.
+          </p>
+          <Link href="/onboarding" className="text-sm font-semibold text-accent hover:underline">
+            Back to onboarding
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

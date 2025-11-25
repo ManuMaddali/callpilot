@@ -3,9 +3,15 @@ import { useEffect, useMemo } from "react";
 import type { ComponentType } from "react";
 
 import { useAuth } from "../hooks/useAuth";
+import { useOnboardingStatus } from "../hooks/useOnboardingStatus";
 
-export function withProtectedPage<P>(PageComponent: ComponentType<P>) {
+type ProtectedPageOptions = {
+  allowIncompleteOnboarding?: boolean;
+};
+
+export function withProtectedPage<P>(PageComponent: ComponentType<P>, options: ProtectedPageOptions = {}) {
   function ProtectedPage(props: P) {
+    const { allowIncompleteOnboarding = false } = options;
     const router = useRouter();
     const { isAuthenticated, isLoading } = useAuth();
     const loginDestination = useMemo(() => {
@@ -20,8 +26,27 @@ export function withProtectedPage<P>(PageComponent: ComponentType<P>) {
       }
     }, [isAuthenticated, isLoading, loginDestination, router]);
 
-    if (isLoading) {
-      return <p className="muted">Checking authentication…</p>;
+    const shouldCheckOnboarding = !allowIncompleteOnboarding && isAuthenticated;
+    const {
+      status: onboardingStatus,
+      loading: onboardingLoading,
+    } = useOnboardingStatus({ enabled: shouldCheckOnboarding });
+
+    const shouldRedirectToOnboarding =
+      shouldCheckOnboarding &&
+      !onboardingLoading &&
+      onboardingStatus &&
+      !onboardingStatus.onboarding_complete &&
+      router.pathname !== "/onboarding";
+
+    useEffect(() => {
+      if (shouldRedirectToOnboarding) {
+        void router.replace("/onboarding");
+      }
+    }, [router, shouldRedirectToOnboarding]);
+
+    if (isLoading || (shouldCheckOnboarding && onboardingLoading)) {
+      return <p className="muted">Checking workspace access…</p>;
     }
 
     if (!isAuthenticated) {
@@ -32,6 +57,15 @@ export function withProtectedPage<P>(PageComponent: ComponentType<P>) {
           <button type="button" onClick={() => void router.push(loginDestination)}>
             Go to login
           </button>
+        </div>
+      );
+    }
+
+    if (shouldRedirectToOnboarding) {
+      return (
+        <div className="card">
+          <h1>Finish onboarding</h1>
+          <p className="muted">We&apos;re redirecting you to complete your business profile.</p>
         </div>
       );
     }

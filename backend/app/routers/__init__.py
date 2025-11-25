@@ -1,6 +1,19 @@
 """Router modules for the Local AI Growth Suite API."""
 
-from . import admin, auth, billing, business, google, phone, reviews, social, stripe_webhooks, users
+from . import (
+    admin,
+    auth,
+    billing,
+    business,
+    google,
+    onboarding,
+    phone,
+    reviews,
+    social,
+    stripe_webhooks,
+    uploads,
+    users,
+)
 
 __all__ = [
     "admin",
@@ -8,9 +21,11 @@ __all__ = [
     "billing",
     "business",
     "google",
+    "onboarding",
     "phone",
     "reviews",
     "social",
     "stripe_webhooks",
+    "uploads",
     "users",
 ]

@@ -84,6 +84,12 @@ class Business(Base):
     brand_voice: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reply_length_preference: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     default_reply_signature: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    onboarding_complete: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -115,6 +121,26 @@ class Business(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    social_campaigns: Mapped[List["SocialCampaign"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    social_video_ideas: Mapped[List["SocialVideoIdea"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    social_videos: Mapped[List["SocialVideo"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    media_assets: Mapped[List["MediaAsset"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     phone_agent_config: Mapped[Optional["PhoneAgentConfig"]] = relationship(
         back_populates="business",
         cascade="all, delete-orphan",
@@ -124,8 +150,65 @@ class Business(Base):
         back_populates="business",
         uselist=False,
     )
+    profile: Mapped[Optional["BusinessProfile"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
     audit_logs: Mapped[List["AuditLog"]] = relationship(back_populates="business")
     webhook_logs: Mapped[List["WebhookLog"]] = relationship(back_populates="business")
+
+
+class BusinessProfile(Base):
+    """Structured onboarding profile for each business."""
+
+    __tablename__ = "business_profiles"
+    __table_args__ = (
+        UniqueConstraint("business_id", name="uq_business_profiles_business_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    vertical_type: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="other",
+        server_default="other",
+    )
+    target_audience: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    price_level: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    city: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    tagline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    voice_casual_to_formal: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voice_playful_to_serious: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voice_luxury_to_budget: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voice_guardrails: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cuisine_types: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    top_dishes: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    signature_dish: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    supports_dine_in: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    supports_takeout: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    supports_delivery: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    core_services_barber: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    vibe: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    core_services_nail: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    style_keywords: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="profile")
 
 
 class SubscriptionPlan(Base):
@@ -413,6 +496,177 @@ class SocialPost(Base):
     )
 
     business: Mapped["Business"] = relationship(back_populates="social_posts")
+
+
+class SocialCampaign(Base):
+    """A single generation run containing multiple short-form video ideas."""
+
+    __tablename__ = "social_campaigns"
+    __table_args__ = (
+        Index("ix_social_campaigns_business_id", "business_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    goal: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    platforms: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    theme: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    ideas_per_platform: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default="3")
+    used_media_labels: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    source: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="social_campaigns")
+    ideas: Mapped[List["SocialVideoIdea"]] = relationship(
+        back_populates="campaign",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    videos: Mapped[List["SocialVideo"]] = relationship(
+        "SocialVideo",
+        secondary="social_video_ideas",
+        primaryjoin="SocialCampaign.id==SocialVideoIdea.campaign_id",
+        secondaryjoin="SocialVideoIdea.id==SocialVideo.idea_id",
+        viewonly=True,
+    )
+
+
+class SocialVideoIdea(Base):
+    """One short-form video idea scoped to a campaign + platform."""
+
+    __tablename__ = "social_video_ideas"
+    __table_args__ = (
+        Index("ix_social_video_ideas_campaign_id", "campaign_id"),
+        Index("ix_social_video_ideas_business_id", "business_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    campaign_id: Mapped[int] = mapped_column(
+        ForeignKey("social_campaigns.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    platform: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    hook: Mapped[str] = mapped_column(Text, nullable=False)
+    script_beats: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    suggested_assets: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    caption: Mapped[str] = mapped_column(Text, nullable=False)
+    cta: Mapped[str] = mapped_column(String(255), nullable=False)
+    duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    campaign: Mapped["SocialCampaign"] = relationship(back_populates="ideas")
+    business: Mapped["Business"] = relationship(back_populates="social_video_ideas")
+    renders: Mapped[List["SocialVideo"]] = relationship(
+        back_populates="idea",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class SocialVideo(Base):
+    """Represents a rendered/queued social video output."""
+
+    __tablename__ = "social_videos"
+    __table_args__ = (
+        Index("ix_social_videos_business_id", "business_id"),
+        Index("ix_social_videos_idea_id", "idea_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    idea_id: Mapped[int] = mapped_column(
+        ForeignKey("social_video_ideas.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="queued",
+        server_default="queued",
+    )
+    provider: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    provider_job_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    video_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    thumbnail_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    idea: Mapped["SocialVideoIdea"] = relationship(back_populates="renders")
+    business: Mapped["Business"] = relationship(back_populates="social_videos")
+
+
+class MediaAsset(Base):
+    """Uploaded media that can be referenced in social campaigns."""
+
+    __tablename__ = "media_assets"
+    __table_args__ = (Index("ix_media_assets_business_id", "business_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    media_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    public_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="media_assets")
 
 
 class PhoneAgentConfig(Base):

@@ -28,13 +28,19 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const headers = new Headers(init.headers || {});
+
+  if (!isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    }
+    headers,
   });
 
   const rawBody = await response.text();
@@ -73,6 +79,7 @@ export function useApi() {
       get: <T,>(path: string) => request<T>(path),
       post: <T,>(path: string, body?: unknown) =>
         request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
+      postForm: <T,>(path: string, formData: FormData) => request<T>(path, { method: "POST", body: formData }),
       patch: <T,>(path: string, body?: unknown) =>
         request<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined })
     }),

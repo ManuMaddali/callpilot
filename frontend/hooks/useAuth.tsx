@@ -21,6 +21,15 @@ export type Business = {
   id: number;
   name: string;
   category: string;
+  onboarding_complete: boolean;
+};
+
+type SignupPayload = {
+  email: string;
+  password: string;
+  name?: string;
+  business_name: string;
+  business_category: string;
 };
 
 type AuthResponse = {
@@ -40,6 +49,7 @@ type AuthContextValue = {
   business: Business | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  signup: (payload: SignupPayload) => Promise<AuthResponse>;
   login: (email: string, password: string) => Promise<AuthResponse>;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -148,6 +158,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [api, persistAuthPayload]
   );
 
+  const signup = useCallback(
+    async (payload: SignupPayload) => {
+      const response = await api.post<AuthResponse>("/auth/signup", payload);
+      persistAuthPayload(response);
+      return response;
+    },
+    [api, persistAuthPayload]
+  );
+
   const refresh = useCallback(async () => {
     await fetchCurrentUser();
   }, [fetchCurrentUser]);
@@ -159,11 +178,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       business,
       isAuthenticated: Boolean(token),
       isLoading,
+      signup,
       login,
       logout,
       refresh,
     }),
-    [token, user, business, isLoading, login, logout, refresh]
+    [token, user, business, isLoading, signup, login, logout, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,7 +9,7 @@ import stripe
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import Environment, get_settings
 from app.core.stripe_client import get_stripe
 from app.models import Business, Subscription, SubscriptionPlan
 
@@ -44,12 +44,23 @@ def get_feature_flags_for_plan(
 ) -> Dict[str, bool]:
     """Return feature flags for the provided plan or price identifier."""
     plan_key = _derive_plan_key(plan, price_id)
-    return get_feature_flags_for_plan_key(plan_key)
+    flags = get_feature_flags_for_plan_key(plan_key)
+    if plan:
+        flags["has_reviews"] = flags["has_reviews"] or bool(getattr(plan, "has_reviews", False))
+        flags["has_social"] = flags["has_social"] or bool(getattr(plan, "has_social", False))
+        flags["has_phone"] = flags["has_phone"] or bool(getattr(plan, "has_phone", False))
+    settings = get_settings()
+    if settings.ENV == Environment.LOCAL and settings.LOCAL_FORCE_ALL_FEATURES:
+        return {"has_reviews": True, "has_social": True, "has_phone": True}
+    return flags
 
 
 def get_feature_flags_for_plan_key(plan_key: Optional[str]) -> Dict[str, bool]:
     """Return feature flags derived from a canonical plan key."""
+    settings = get_settings()
     if not plan_key:
+        if settings.ENV == Environment.LOCAL and settings.LOCAL_FORCE_ALL_FEATURES:
+            return {"has_reviews": True, "has_social": True, "has_phone": True}
         return {"has_reviews": False, "has_social": False, "has_phone": False}
 
     tier = PLAN_TIER_ORDER.get(plan_key, 0)
