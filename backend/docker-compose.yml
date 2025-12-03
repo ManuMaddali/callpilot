@@ -21,7 +21,25 @@ services:
     volumes:
       - .:/app
     restart: unless-stopped
-
+  
+  social_video_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: >
+      bash -c "python -m app.workers.social_video_worker"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://postgres:postgres@db:5432/local_ai_growth}
+      ALEMBIC_DATABASE_URL: ${ALEMBIC_DATABASE_URL:-postgresql+psycopg2://postgres:postgres@db:5432/local_ai_growth}
+      RATE_LIMIT_REDIS_URL: ${RATE_LIMIT_REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - .:/app
+    restart: unless-stopped
   db:
     image: postgres:15
     environment:

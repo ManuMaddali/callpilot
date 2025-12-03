@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
 
@@ -14,7 +16,15 @@ from app.dependencies import (
     require_social_feature,
     require_business_role,
 )
-from app.models import Business, SocialCampaign, SocialPost, SocialVideo, SocialVideoIdea, User
+from app.models import (
+    Business,
+    SocialCampaign,
+    SocialPost,
+    SocialVideo,
+    SocialVideoIdea,
+    SocialVideoStatus,
+    User,
+)
 from app.schemas import (
     SocialContentType,
     SocialPlatform as LegacySocialPlatform,
@@ -30,10 +40,9 @@ from app.schemas.social import (
     SocialGenerateResponse,
     SocialMediaAnalyzeRequest,
     SocialMediaAnalyzeResponse,
+    SocialVideoCreate,
     SocialVideoIdeaOut,
-    SocialVideoRenderRequest,
-    SocialVideoRenderResponse,
-    SocialVideoResponse,
+    SocialVideoRead,
 )
 from app.services.social_ai import (
     analyze_media_asset,
@@ -107,17 +116,17 @@ def get_social_campaign(
 
 
 @router.post(
-    "/ideas/{idea_id}/render",
-    response_model=SocialVideoRenderResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    "/ideas/{idea_id}/videos",
+    response_model=SocialVideoRead,
+    status_code=status.HTTP_201_CREATED,
 )
-def queue_social_video_render(
+def create_video_for_idea(
     idea_id: int,
-    payload: SocialVideoRenderRequest,
+    payload: SocialVideoCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_business: Business = Depends(get_current_business),
-) -> SocialVideoRenderResponse:
+) -> SocialVideoRead:
     require_business_role(STAFF_ROLES)(
         current_user=current_user,
         current_business=current_business,
@@ -136,29 +145,72 @@ def queue_social_video_render(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found.")
 
     video = SocialVideo(
-        idea_id=idea.id,
+        social_idea_id=idea.id,
         business_id=current_business.id,
-        status="queued",
-        provider=payload.provider,
+        platform=payload.platform or idea.platform,
+        aspect_ratio=payload.aspect_ratio or "9:16",
+        style=payload.style,
+        tts_enabled=payload.tts_enabled,
+        stock_broll_enabled=payload.stock_broll_enabled,
+        status=SocialVideoStatus.QUEUED.value,
     )
     db.add(video)
     db.commit()
     db.refresh(video)
+    return video
 
-    return SocialVideoRenderResponse(video_id=video.id, status=video.status)
+
+@router.get(
+    "/ideas/{idea_id}/videos",
+    response_model=list[SocialVideoRead],
+    status_code=status.HTTP_200_OK,
+)
+def list_videos_for_idea(
+    idea_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> list[SocialVideoRead]:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    idea = (
+        db.query(SocialVideoIdea)
+        .filter(
+            SocialVideoIdea.id == idea_id,
+            SocialVideoIdea.business_id == current_business.id,
+        )
+        .first()
+    )
+    if not idea:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Idea not found.")
+
+    videos = (
+        db.query(SocialVideo)
+        .filter(
+            SocialVideo.social_idea_id == idea.id,
+            SocialVideo.business_id == current_business.id,
+        )
+        .order_by(SocialVideo.created_at.desc())
+        .all()
+    )
+    return videos
 
 
 @router.get(
     "/videos/{video_id}",
-    response_model=SocialVideoResponse,
+    response_model=SocialVideoRead,
     status_code=status.HTTP_200_OK,
 )
-def get_social_video(
-    video_id: int,
+def get_video(
+    video_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     current_business: Business = Depends(get_current_business),
-) -> SocialVideoResponse:
+) -> SocialVideoRead:
     require_business_role(STAFF_ROLES)(
         current_user=current_user,
         current_business=current_business,
@@ -176,6 +228,48 @@ def get_social_video(
     if not video:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found.")
 
+    return video
+
+
+@router.post(
+    "/videos/{video_id}/retry",
+    response_model=SocialVideoRead,
+    status_code=status.HTTP_200_OK,
+)
+def retry_video(
+    video_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    current_business: Business = Depends(get_current_business),
+) -> SocialVideoRead:
+    require_business_role(STAFF_ROLES)(
+        current_user=current_user,
+        current_business=current_business,
+        db=db,
+    )
+
+    video = (
+        db.query(SocialVideo)
+        .filter(
+            SocialVideo.id == video_id,
+            SocialVideo.business_id == current_business.id,
+        )
+        .first()
+    )
+    if not video:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found.")
+
+    if video.status != SocialVideoStatus.FAILED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only failed videos can be retried.",
+        )
+
+    video.status = SocialVideoStatus.QUEUED.value
+    video.error_message = None
+    db.add(video)
+    db.commit()
+    db.refresh(video)
     return video
 
 

@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { useApi } from "../../hooks/useApi";
+
 import { MediaAsset, MediaAssetInput } from "./types";
 
 type SocialMediaSectionProps = {
@@ -31,8 +33,10 @@ export function SocialMediaSection({
   uploadError,
   onUpdateAssetLabel,
 }: SocialMediaSectionProps) {
+  const api = useApi();
   const [label, setLabel] = useState("");
   const [referenceUrl, setReferenceUrl] = useState("");
+  const [analyzingAssetId, setAnalyzingAssetId] = useState<string | null>(null);
 
   const resolveFileNameFromReference = (reference: string) => {
     if (!reference) return "";
@@ -117,19 +121,45 @@ export function SocialMediaSection({
         {mediaAssets.length > 0 && (
           <ul className="flex flex-col gap-2">
             {mediaAssets.map((asset) => {
-              const previewUrl = asset.referenceUrl ?? asset.publicUrl ?? asset.objectUrl;
-              const isImageFile = asset.fileName?.match(/\.(jpg|jpeg|png|gif|webp|avif)$/i);
+              const previewImageUrl = asset.publicUrl ?? asset.referenceUrl;
+              const previewLinkUrl = asset.publicUrl ?? asset.referenceUrl ?? asset.objectUrl;
+              const imageDetectionSource = asset.fileName ?? previewImageUrl ?? "";
+              const isImageFile = imageDetectionSource.match(/\.(jpg|jpeg|png|gif|webp|avif)$/i);
               const thumbnailAlt = asset.label || deriveLabelFromFileName(asset.fileName || "Asset");
               const secondaryText =
-                asset.fileName ?? asset.referenceUrl ?? asset.publicUrl ?? asset.objectUrl ?? "Linked asset";
+                asset.fileName ?? asset.publicUrl ?? asset.referenceUrl ?? asset.objectUrl ?? "Linked asset";
+
+              const handleRowAutoLabel = async () => {
+                const sourceUrl = asset.publicUrl ?? asset.referenceUrl;
+                if (!sourceUrl) {
+                  return;
+                }
+                setAnalyzingAssetId(asset.id);
+                try {
+                  const response = await api.post<{
+                    label_suggestion?: string;
+                  }>("/social/media/analyze", {
+                    media_id: asset.assetId ?? asset.id,
+                    url: asset.publicUrl,
+                  });
+                  if (response?.label_suggestion) {
+                    onUpdateAssetLabel(asset.id, response.label_suggestion);
+                  }
+                } catch (err) {
+                  console.error("Auto label failed", err);
+                } finally {
+                  setAnalyzingAssetId((current) => (current === asset.id ? null : current));
+                }
+              };
+
               return (
                 <li key={asset.id} className="flex flex-col gap-2 rounded-2xl border border-border/40 bg-surface-alt/60 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-3">
-                      {previewUrl ? (
+                      {previewImageUrl ? (
                         isImageFile ? (
                           <img
-                            src={previewUrl}
+                            src={asset.publicUrl ?? asset.referenceUrl ?? asset.objectUrl ?? ""}
                             alt={thumbnailAlt}
                             className="h-10 w-10 flex-shrink-0 rounded-lg object-cover"
                           />
@@ -155,9 +185,17 @@ export function SocialMediaSection({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      {previewUrl && (
+                      <button
+                        type="button"
+                        className="btn-ghost text-[11px] font-medium text-white/80 hover:text-white"
+                        onClick={handleRowAutoLabel}
+                        disabled={!asset.publicUrl || analyzingAssetId === asset.id}
+                      >
+                        {analyzingAssetId === asset.id ? "Auto…" : "Auto"}
+                      </button>
+                      {previewLinkUrl && (
                         <a
-                          href={previewUrl}
+                          href={previewLinkUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="btn-ghost text-[11px] font-medium text-accent"

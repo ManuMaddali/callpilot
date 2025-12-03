@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
+import uuid
 from typing import List, Optional
 
 from sqlalchemy import (
@@ -13,9 +14,11 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    Time,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -139,6 +142,22 @@ class Business(Base):
     media_assets: Mapped[List["MediaAsset"]] = relationship(
         back_populates="business",
         cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    phone_knowledge_entries: Mapped[List["PhoneKnowledgeEntry"]] = relationship(
+        back_populates="business",
+        passive_deletes=True,
+    )
+    phone_calls: Mapped[List["PhoneCall"]] = relationship(
+        back_populates="business",
+        passive_deletes=True,
+    )
+    phone_transcripts: Mapped[List["PhoneTranscript"]] = relationship(
+        back_populates="business",
+        passive_deletes=True,
+    )
+    phone_orders: Mapped[List["PhoneOrder"]] = relationship(
+        back_populates="business",
         passive_deletes=True,
     )
     phone_agent_config: Mapped[Optional["PhoneAgentConfig"]] = relationship(
@@ -540,7 +559,7 @@ class SocialCampaign(Base):
         "SocialVideo",
         secondary="social_video_ideas",
         primaryjoin="SocialCampaign.id==SocialVideoIdea.campaign_id",
-        secondaryjoin="SocialVideoIdea.id==SocialVideo.idea_id",
+        secondaryjoin="SocialVideoIdea.id==SocialVideo.social_idea_id",
         viewonly=True,
     )
 
@@ -586,42 +605,61 @@ class SocialVideoIdea(Base):
 
     campaign: Mapped["SocialCampaign"] = relationship(back_populates="ideas")
     business: Mapped["Business"] = relationship(back_populates="social_video_ideas")
-    renders: Mapped[List["SocialVideo"]] = relationship(
+    videos: Mapped[List["SocialVideo"]] = relationship(
         back_populates="idea",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
 
 
+class SocialVideoStatus(str, Enum):
+    """State machine for async video renders."""
+
+    QUEUED = "queued"
+    RENDERING = "rendering"
+    READY = "ready"
+    FAILED = "failed"
+
+
 class SocialVideo(Base):
-    """Represents a rendered/queued social video output."""
+    """Rendered social video associated with a single idea."""
 
     __tablename__ = "social_videos"
     __table_args__ = (
         Index("ix_social_videos_business_id", "business_id"),
-        Index("ix_social_videos_idea_id", "idea_id"),
+        Index("ix_social_videos_idea_id", "social_idea_id"),
+        Index("ix_social_videos_status", "status"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    idea_id: Mapped[int] = mapped_column(
-        ForeignKey("social_video_ideas.id", ondelete="CASCADE"),
-        nullable=False,
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
     )
     business_id: Mapped[int] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"),
         nullable=False,
     )
+    social_idea_id: Mapped[int] = mapped_column(
+        ForeignKey("social_video_ideas.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
     status: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
-        default="queued",
-        server_default="queued",
+        default=SocialVideoStatus.QUEUED.value,
     )
-    provider: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    provider_job_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    video_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    platform: Mapped[str] = mapped_column(String(50), nullable=False)
+    aspect_ratio: Mapped[str] = mapped_column(String(10), nullable=False, default="9:16")
+    style: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    tts_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    stock_broll_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    storage_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     thumbnail_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -634,8 +672,8 @@ class SocialVideo(Base):
         nullable=False,
     )
 
-    idea: Mapped["SocialVideoIdea"] = relationship(back_populates="renders")
     business: Mapped["Business"] = relationship(back_populates="social_videos")
+    idea: Mapped["SocialVideoIdea"] = relationship(back_populates="videos")
 
 
 class MediaAsset(Base):
@@ -676,6 +714,11 @@ class PhoneAgentConfig(Base):
     __table_args__ = (
         Index("ix_phone_agent_configs_business_id", "business_id"),
         UniqueConstraint("business_id", name="uq_phone_agent_configs_business_id"),
+        Index(
+            "ix_phone_agent_configs_twilio_phone_number",
+            "twilio_phone_number",
+            unique=True,
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -690,6 +733,29 @@ class PhoneAgentConfig(Base):
     fallback_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     knowledge_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    opening_hour: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    closing_hour: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    timezone: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        default="America/New_York",
+        server_default="America/New_York",
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="1",
+    )
+    is_default: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="1",
+    )
+    order_notification_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    order_webhook_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    twilio_phone_number: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -703,6 +769,267 @@ class PhoneAgentConfig(Base):
     )
 
     business: Mapped["Business"] = relationship(back_populates="phone_agent_config")
+    knowledge_entries: Mapped[List["PhoneKnowledgeEntry"]] = relationship(
+        back_populates="phone_agent_config",
+        passive_deletes=True,
+    )
+    phone_calls: Mapped[List["PhoneCall"]] = relationship(
+        back_populates="phone_agent_config",
+        passive_deletes=True,
+    )
+    phone_orders: Mapped[List["PhoneOrder"]] = relationship(
+        back_populates="phone_agent_config",
+        passive_deletes=True,
+    )
+
+
+class PhoneKnowledgeEntry(Base):
+    """Structured knowledge entry surfaced to the phone agent."""
+
+    __tablename__ = "phone_knowledge_entries"
+    __table_args__ = (
+        Index("ix_phone_knowledge_entries_business_id", "business_id"),
+        Index("ix_phone_knowledge_entries_config_id", "phone_agent_config_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    phone_agent_config_id: Mapped[int] = mapped_column(
+        ForeignKey("phone_agent_configs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="manual",
+        server_default="manual",
+    )
+    metadata_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="1",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="phone_knowledge_entries")
+    phone_agent_config: Mapped["PhoneAgentConfig"] = relationship(back_populates="knowledge_entries")
+
+
+class PhoneCall(Base):
+    """Call log associated with the AI phone agent."""
+
+    __tablename__ = "phone_calls"
+    __table_args__ = (
+        Index("ix_phone_calls_business_id", "business_id"),
+        Index("ix_phone_calls_config_id", "phone_agent_config_id"),
+        Index("ix_phone_calls_status", "status"),
+        Index("ix_phone_calls_started_at", "started_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    phone_agent_config_id: Mapped[int] = mapped_column(
+        ForeignKey("phone_agent_configs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    external_call_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    provider_call_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True)
+    direction: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="inbound",
+        server_default="inbound",
+    )
+    status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    outcome: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    caller_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    caller_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
+    intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    recording_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="phone_calls")
+    phone_agent_config: Mapped["PhoneAgentConfig"] = relationship(back_populates="phone_calls")
+    transcript: Mapped[Optional["PhoneTranscript"]] = relationship(
+        back_populates="phone_call",
+        uselist=False,
+        passive_deletes=True,
+    )
+    orders: Mapped[List["PhoneOrder"]] = relationship(
+        back_populates="phone_call",
+        passive_deletes=True,
+    )
+
+
+class PhoneTranscript(Base):
+    """Transcribed dialogue captured for a phone call."""
+
+    __tablename__ = "phone_transcripts"
+    __table_args__ = (
+        UniqueConstraint("phone_call_id", name="uq_phone_transcripts_call_id"),
+        Index("ix_phone_transcripts_business_id", "business_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    phone_call_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("phone_calls.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    transcript_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    segments_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    analysis_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    ai_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sentiment: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="phone_transcripts")
+    phone_call: Mapped["PhoneCall"] = relationship(back_populates="transcript")
+
+
+class PhoneOrder(Base):
+    """Orders or bookings captured during AI-assisted calls."""
+
+    __tablename__ = "phone_orders"
+    __table_args__ = (
+        Index("ix_phone_orders_business_id", "business_id"),
+        Index("ix_phone_orders_call_id", "phone_call_id"),
+        Index("ix_phone_orders_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    phone_agent_config_id: Mapped[int] = mapped_column(
+        ForeignKey("phone_agent_configs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    phone_call_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("phone_calls.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    order_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    customer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    customer_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    customer_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    order_source: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="phone",
+        server_default="phone",
+    )
+    items_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    metadata_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    total_amount_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    currency: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="usd",
+        server_default="usd",
+    )
+    notification_status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    webhook_status: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="pending",
+        server_default="pending",
+    )
+    scheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    handoff_channel: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    handoff_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    handoff_external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="phone_orders")
+    phone_agent_config: Mapped["PhoneAgentConfig"] = relationship(back_populates="phone_orders")
+    phone_call: Mapped["PhoneCall"] = relationship(back_populates="orders")
 
 
 class AuditLog(Base):

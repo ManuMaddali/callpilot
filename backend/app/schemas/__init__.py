@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,6 +12,8 @@ from app.schemas.social import (
     CampaignGoalsResponse,
     SocialMediaAnalyzeRequest,
     SocialMediaAnalyzeResponse,
+    SocialVideoCreate,
+    SocialVideoRead,
 )
 
 
@@ -363,6 +366,11 @@ class PhoneAgentConfigBase(BaseModel):
     fallback_message: Optional[str] = None
     instructions: Optional[str] = None
     knowledge: Optional[PhoneAgentKnowledge] = None
+    opening_hour: Optional[time] = None
+    closing_hour: Optional[time] = None
+    timezone: Optional[str] = None
+    order_notification_email: Optional[str] = None
+    order_webhook_url: Optional[str] = None
 
 
 class PhoneAgentConfigCreate(PhoneAgentConfigBase):
@@ -377,6 +385,128 @@ class PhoneAgentConfigOut(PhoneAgentConfigBase):
     updated_at: Optional[datetime]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PhoneKnowledgeEntryCreate(BaseModel):
+    title: str
+    content: str
+    category: Optional[str] = None
+    source: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+    is_active: bool = True
+
+
+class PhoneKnowledgeEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    content: str
+    category: Optional[str] = None
+    source: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+    is_active: bool
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+
+class PhoneTranscriptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    phone_call_id: UUID
+    transcript_text: Optional[str] = None
+    segments: Optional[List[Dict[str, Any]]] = None
+    analysis: Optional[Dict[str, Any]] = None
+    ai_summary: Optional[str] = None
+    sentiment: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+
+class PhoneCallOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    status: str
+    direction: str
+    caller_name: Optional[str] = None
+    caller_phone: Optional[str] = None
+    intent: Optional[str] = None
+    outcome: Optional[str] = None
+    summary: Optional[str] = None
+    notes: Optional[str] = None
+    recording_url: Optional[str] = None
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+
+class PhoneOrderCreate(BaseModel):
+    phone_call_id: Optional[UUID] = None
+    order_number: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_email: Optional[str] = None
+    status: Optional[str] = None
+    order_source: Optional[str] = None
+    items: Optional[List[Dict[str, Any]]] = None
+    metadata: Optional[Dict[str, Any]] = None
+    total_amount_cents: Optional[int] = None
+    currency: Optional[str] = None
+    notification_status: Optional[str] = None
+    webhook_status: Optional[str] = None
+    scheduled_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class PhoneOrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    phone_call_id: UUID
+    order_number: Optional[str] = None
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_email: Optional[str] = None
+    status: str
+    order_source: str
+    items: Optional[List[Dict[str, Any]]] = None
+    metadata: Optional[Dict[str, Any]] = None
+    total_amount_cents: Optional[int] = None
+    currency: str
+    notification_status: str
+    webhook_status: str
+    scheduled_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+
+class PhoneCallWithTranscriptOut(PhoneCallOut):
+    transcript: Optional[PhoneTranscriptOut] = None
+    orders: List[PhoneOrderOut] = Field(default_factory=list)
+
+
+class PhoneDebugSimulateCallRequest(BaseModel):
+    caller_name: Optional[str] = None
+    caller_phone: Optional[str] = None
+    direction: str = "inbound"
+    status: str = "completed"
+    intent: Optional[str] = None
+    outcome: Optional[str] = None
+    summary: Optional[str] = None
+    notes: Optional[str] = None
+    duration_seconds: Optional[int] = None
+    recording_url: Optional[str] = None
+    transcript_text: Optional[str] = None
+    transcript_segments: Optional[List[Dict[str, Any]]] = None
+    transcript_analysis: Optional[Dict[str, Any]] = None
+    transcript_summary: Optional[str] = None
+    transcript_sentiment: Optional[str] = None
+    order: Optional[PhoneOrderCreate] = None
 
 
 class PhoneSimulateMessage(BaseModel):

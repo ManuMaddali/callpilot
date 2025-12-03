@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
@@ -95,26 +96,27 @@ class SocialCampaignDetailResponse(BaseModel):
     videos: List[SocialVideoIdeaOut]
 
 
-class SocialVideoRenderRequest(BaseModel):
-    provider: Optional[str] = None
+class SocialVideoCreate(BaseModel):
+    platform: str
+    aspect_ratio: str = "9:16"
+    style: Optional[str] = "clean"
+    tts_enabled: bool = False
+    stock_broll_enabled: bool = False
 
 
-class SocialVideoRenderResponse(BaseModel):
-    video_id: int
-    status: str
-
-
-class SocialVideoResponse(BaseModel):
+class SocialVideoRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
-    idea_id: int
-    business_id: int
+    id: uuid.UUID
+    social_idea_id: int
     status: str
-    provider: Optional[str]
-    provider_job_id: Optional[str]
-    video_url: Optional[str]
-    thumbnail_url: Optional[str]
+    platform: str
+    aspect_ratio: str
+    style: Optional[str]
+    tts_enabled: bool
+    stock_broll_enabled: bool
+    storage_url: Optional[HttpUrl]
+    thumbnail_url: Optional[HttpUrl]
     error_message: Optional[str]
     created_at: datetime
     updated_at: datetime

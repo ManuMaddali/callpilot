@@ -18,6 +18,10 @@ from app.routers import (
     google,
     onboarding,
     phone,
+    phone_analytics,
+    phone_realtime_ws,
+    phone_twilio,
+    phone_twilio_ws_debug,
     reviews,
     social,
     stripe_webhooks,
@@ -82,9 +86,13 @@ def create_app() -> FastAPI:
     api_router.include_router(billing.router)
     api_router.include_router(stripe_webhooks.router)
     api_router.include_router(phone.router)
+    api_router.include_router(phone_analytics.router)
     api_router.include_router(admin.router)
 
     app.include_router(api_router)
+    app.include_router(phone_twilio.router, prefix="/api")
+    app.include_router(phone_realtime_ws.router, prefix="/api")
+    app.include_router(phone_twilio_ws_debug.router)
     app.include_router(google.legacy_router)
 
     return app

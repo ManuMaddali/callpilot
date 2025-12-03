@@ -2,14 +2,33 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from datetime import datetime, time
+from typing import Any, Dict, List, Optional, Tuple
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from openai import OpenAI
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Business, PhoneAgentConfig, Review
-from app.schemas import PhoneAgentConfigCreate, PhoneSimulateRequest
+from app.models import (
+    Business,
+    PhoneAgentConfig,
+    PhoneCall,
+    PhoneKnowledgeEntry,
+    PhoneOrder,
+    PhoneTranscript,
+    Review,
+)
+from app.services.order_handoff import send_order_handoff
+from app.schemas import (
+    PhoneAgentConfigCreate,
+    PhoneDebugSimulateCallRequest,
+    PhoneKnowledgeEntryCreate,
+    PhoneOrderCreate,
+    PhoneSimulateRequest,
+)
 
 
 def _get_openai_client() -> OpenAI:
@@ -35,6 +54,13 @@ def upsert_phone_agent_config(
     if payload.knowledge is not None:
         knowledge_str = payload.knowledge.model_dump_json()
 
+    timezone_value = (
+        payload.timezone
+        or (config.timezone if config else None)
+        or getattr(business, "time_zone", None)
+        or "America/New_York"
+    )
+
     if config is None:
         config = PhoneAgentConfig(
             business_id=business.id,
@@ -45,6 +71,11 @@ def upsert_phone_agent_config(
             fallback_message=payload.fallback_message,
             instructions=payload.instructions,
             knowledge_json=knowledge_str,
+            opening_hour=payload.opening_hour,
+            closing_hour=payload.closing_hour,
+            timezone=timezone_value,
+            order_notification_email=payload.order_notification_email,
+            order_webhook_url=payload.order_webhook_url,
         )
         db.add(config)
     else:
@@ -55,6 +86,11 @@ def upsert_phone_agent_config(
         config.fallback_message = payload.fallback_message
         config.instructions = payload.instructions
         config.knowledge_json = knowledge_str
+        config.opening_hour = payload.opening_hour
+        config.closing_hour = payload.closing_hour
+        config.timezone = timezone_value
+        config.order_notification_email = payload.order_notification_email
+        config.order_webhook_url = payload.order_webhook_url
 
     db.commit()
     db.refresh(config)
@@ -70,6 +106,27 @@ def get_phone_agent_config(
         .filter(PhoneAgentConfig.business_id == business.id)
         .one_or_none()
     )
+
+
+def get_or_create_phone_agent_config(
+    db: Session,
+    business: Business,
+) -> PhoneAgentConfig:
+    config = get_phone_agent_config(db, business)
+    if config is not None:
+        return config
+
+    timezone_value = getattr(business, "time_zone", None) or "America/New_York"
+    config = PhoneAgentConfig(
+        business_id=business.id,
+        language="en",
+        voice_style="friendly",
+        timezone=timezone_value,
+    )
+    db.add(config)
+    db.commit()
+    db.refresh(config)
+    return config
 
 
 def simulate_phone_answer(
@@ -126,6 +183,261 @@ def simulate_phone_answer(
     return (answer or "").strip()
 
 
+def list_phone_knowledge_entries(
+    db: Session,
+    business: Business,
+) -> List[PhoneKnowledgeEntry]:
+    stmt = (
+        select(PhoneKnowledgeEntry)
+        .where(PhoneKnowledgeEntry.business_id == business.id)
+        .order_by(PhoneKnowledgeEntry.created_at.desc())
+    )
+    return list(db.scalars(stmt))
+
+
+def create_phone_knowledge_entry(
+    db: Session,
+    business: Business,
+    payload: PhoneKnowledgeEntryCreate,
+) -> PhoneKnowledgeEntry:
+    config = get_or_create_phone_agent_config(db, business)
+    entry = PhoneKnowledgeEntry(
+        business_id=business.id,
+        phone_agent_config_id=config.id,
+        title=payload.title,
+        content=payload.content,
+        category=payload.category,
+        source=payload.source or "manual",
+        metadata_json=payload.metadata,
+        is_active=payload.is_active,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
+def delete_phone_knowledge_entry(
+    db: Session,
+    business: Business,
+    entry_id: int,
+) -> Optional[PhoneKnowledgeEntry]:
+    stmt = select(PhoneKnowledgeEntry).where(
+        PhoneKnowledgeEntry.id == entry_id,
+        PhoneKnowledgeEntry.business_id == business.id,
+    )
+    entry = db.scalar(stmt)
+    if entry is None:
+        return None
+    db.delete(entry)
+    db.commit()
+    return entry
+
+
+def list_phone_calls_for_business(
+    db: Session,
+    business: Business,
+    limit: int = 50,
+    status: Optional[str] = None,
+) -> List[PhoneCall]:
+    stmt = (
+        select(PhoneCall)
+        .where(PhoneCall.business_id == business.id)
+        .order_by(PhoneCall.started_at.desc())
+        .limit(limit)
+    )
+    if status:
+        stmt = stmt.where(PhoneCall.status == status)
+    return list(db.scalars(stmt))
+
+
+def get_phone_call_with_transcript(
+    db: Session,
+    business: Business,
+    call_id: UUID,
+) -> Tuple[Optional[PhoneCall], Optional[PhoneTranscript], List[PhoneOrder]]:
+    call_stmt = select(PhoneCall).where(
+        PhoneCall.id == call_id,
+        PhoneCall.business_id == business.id,
+    )
+    call = db.scalar(call_stmt)
+    if call is None:
+        return None, None, []
+
+    transcript_stmt = select(PhoneTranscript).where(
+        PhoneTranscript.phone_call_id == call.id,
+        PhoneTranscript.business_id == business.id,
+    )
+    transcript = db.scalar(transcript_stmt)
+
+    orders_stmt = (
+        select(PhoneOrder)
+        .where(
+            PhoneOrder.phone_call_id == call.id,
+            PhoneOrder.business_id == business.id,
+        )
+        .order_by(PhoneOrder.created_at.desc())
+    )
+    orders = list(db.scalars(orders_stmt))
+
+    return call, transcript, orders
+
+
+def create_phone_order(
+    db: Session,
+    business: Business,
+    payload: PhoneOrderCreate,
+) -> PhoneOrder:
+    if payload.phone_call_id is None:
+        raise ValueError("phone_call_id is required to create an order.")
+
+    call_stmt = select(PhoneCall).where(
+        PhoneCall.id == payload.phone_call_id,
+        PhoneCall.business_id == business.id,
+    )
+    call = db.scalar(call_stmt)
+    if call is None:
+        raise ValueError("Phone call not found for this business.")
+
+    order = PhoneOrder(
+        business_id=business.id,
+        phone_agent_config_id=call.phone_agent_config_id,
+        phone_call_id=call.id,
+        order_number=payload.order_number,
+        customer_name=payload.customer_name,
+        customer_phone=payload.customer_phone,
+        customer_email=payload.customer_email,
+        status=payload.status or "pending",
+        order_source=payload.order_source or "phone",
+        items_json=payload.items,
+        metadata_json=payload.metadata,
+        total_amount_cents=payload.total_amount_cents,
+        currency=payload.currency or "usd",
+        notification_status=payload.notification_status or "pending",
+        webhook_status=payload.webhook_status or "pending",
+        scheduled_at=payload.scheduled_at,
+        notes=payload.notes,
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def is_business_open_now(agent_config: PhoneAgentConfig, now: Optional[datetime] = None) -> bool:
+    """
+    Return True when the business appears to be open based on the agent config hours.
+
+    The helper intentionally errs on the side of allowing the conversation (returns True)
+    whenever required metadata is missing or malformed.
+    """
+
+    opening: Optional[time] = getattr(agent_config, "opening_hour", None)
+    closing: Optional[time] = getattr(agent_config, "closing_hour", None)
+    if not opening or not closing:
+        return True
+
+    timezone_name = getattr(agent_config, "timezone", None) or "UTC"
+    try:
+        tzinfo = ZoneInfo(timezone_name)
+    except Exception:  # pragma: no cover - fallback for invalid tz strings
+        tzinfo = ZoneInfo("UTC")
+
+    if now is None:
+        now = datetime.now(tz=tzinfo)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=tzinfo)
+    else:
+        now = now.astimezone(tzinfo)
+
+    current_time = now.time()
+    if opening <= closing:
+        return opening <= current_time <= closing
+    # Handle overnight windows (e.g., 20:00 -> 03:00).
+    return current_time >= opening or current_time <= closing
+
+
+def list_phone_orders_for_business(
+    db: Session,
+    business: Business,
+    limit: int = 50,
+    status: Optional[str] = None,
+) -> List[PhoneOrder]:
+    stmt = (
+        select(PhoneOrder)
+        .where(PhoneOrder.business_id == business.id)
+        .order_by(PhoneOrder.created_at.desc())
+        .limit(limit)
+    )
+    if status:
+        stmt = stmt.where(PhoneOrder.status == status)
+    return list(db.scalars(stmt))
+
+
+def debug_simulate_phone_call(
+    db: Session,
+    business: Business,
+    payload: PhoneDebugSimulateCallRequest,
+) -> Tuple[PhoneCall, Optional[PhoneTranscript], Optional[PhoneOrder]]:
+    config = get_or_create_phone_agent_config(db, business)
+    call = PhoneCall(
+        business_id=business.id,
+        phone_agent_config_id=config.id,
+        direction=payload.direction,
+        status=payload.status,
+        caller_name=payload.caller_name,
+        caller_phone=payload.caller_phone,
+        intent=payload.intent,
+        outcome=payload.outcome,
+        summary=payload.summary,
+        notes=payload.notes,
+        duration_seconds=payload.duration_seconds,
+        recording_url=payload.recording_url,
+    )
+    db.add(call)
+    db.flush()
+
+    transcript: Optional[PhoneTranscript] = None
+    if (
+        payload.transcript_text
+        or payload.transcript_segments
+        or payload.transcript_analysis
+        or payload.transcript_summary
+    ):
+        transcript = PhoneTranscript(
+            business_id=business.id,
+            phone_call_id=call.id,
+            transcript_text=payload.transcript_text,
+            segments_json=payload.transcript_segments,
+            analysis_json=payload.transcript_analysis,
+            ai_summary=payload.transcript_summary,
+            sentiment=payload.transcript_sentiment,
+        )
+        db.add(transcript)
+
+    db.commit()
+    db.refresh(call)
+    if transcript is not None:
+        db.refresh(transcript)
+
+    order: Optional[PhoneOrder] = None
+    if payload.order is not None:
+        order_payload = payload.order.model_copy(update={"phone_call_id": call.id})
+        order = create_phone_order(db, business, order_payload)
+
+    return call, transcript, order
+
+
+async def trigger_order_handoff_for_order(
+    db: Session,
+    order: PhoneOrder,
+    business: Business,
+) -> PhoneOrder:
+    """Send the order downstream via the configured channel."""
+    agent_config = db.get(PhoneAgentConfig, order.phone_agent_config_id)
+    if agent_config is None:
+        raise ValueError("Phone agent configuration missing for order handoff.")
+    return await send_order_handoff(db, order, business, agent_config)
 def _build_system_prompt(
     business: Business,
     config: PhoneAgentConfig,

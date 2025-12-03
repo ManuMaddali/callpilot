@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     API_HOST: str = Field(default="0.0.0.0", description="Bind host for ASGI server.")
     API_PORT: int = Field(default=8000, description="Port exposed by the ASGI server.")
     API_BASE_URL: str = Field(default="http://localhost:8000", description="Public base URL for the API.")
+    BACKEND_PUBLIC_URL: str = Field(
+        default="http://localhost:8000",
+        description="Externally reachable URL used when constructing webhooks.",
+    )
     FRONTEND_URL: str = Field(default="http://localhost:3000", description="Primary frontend origin.")
     ALLOWED_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"], description="CORS origins.")
     ALLOW_CREDENTIALS: bool = Field(default=True, description="Allow CORS credential headers.")
@@ -78,7 +82,20 @@ class Settings(BaseSettings):
     SENTRY_TRACES_SAMPLE_RATE: float = Field(default=0.1, description="Sample rate for tracing.")
     SENTRY_PROFILES_SAMPLE_RATE: float = Field(default=0.1, description="Sample rate for profiling.")
 
-    OPENAI_API_KEY: str | None = Field(default=None, description="OpenAI API key for AI-generated review replies.")
+    OPENAI_API_KEY: str = Field(
+        default="",
+        description="OpenAI API key used for AI features (reviews + realtime phone).",
+    )
+    OPENAI_REALTIME_MODEL: str = Field(
+        default="gpt-4o-realtime-preview",
+        description="OpenAI Realtime model used for the live phone agent.",
+    )
+    TWILIO_ACCOUNT_SID: str | None = Field(default=None, description="Primary Twilio account SID.")
+    TWILIO_AUTH_TOKEN: str | None = Field(default=None, description="Auth token used for Twilio signature validation.")
+    TWILIO_PHONE_NUMBER: str | None = Field(
+        default=None,
+        description="Default Twilio phone number used for shared inbound flows.",
+    )
     GOOGLE_CLIENT_ID: str | None = Field(default=None, description="OAuth client ID for Google integrations.")
     GOOGLE_CLIENT_SECRET: str | None = Field(default=None, description="OAuth client secret for Google integrations.")
     GOOGLE_REDIRECT_URI: str | None = Field(
@@ -152,6 +169,18 @@ class Settings(BaseSettings):
     SUPABASE_MAX_FILE_SIZE: int = Field(
         default=10 * 1024 * 1024,
         description="Maximum allowed upload size in bytes.",
+    )
+    SOCIAL_VIDEO_TEMP_DIR: str = Field(
+        default=".tmp/social_videos",
+        description="Directory for assembling rendered social videos.",
+    )
+    SOCIAL_VIDEO_BACKGROUND_MUSIC_PATH: str | None = Field(
+        default=None,
+        description="Optional MP3 used as default background music for renders.",
+    )
+    SOCIAL_VIDEO_STORAGE_FOLDER: str = Field(
+        default="videos",
+        description="Supabase Storage folder used for rendered social videos.",
     )
 
     GUNICORN_WORKERS: int = Field(default=4, description="Gunicorn worker count.")

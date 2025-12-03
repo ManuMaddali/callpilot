@@ -38,6 +38,24 @@ export type SocialVideoIdea = {
 
 export type ActivePlatformTab = "all" | Platform;
 
+export type SocialVideoStatus = "queued" | "rendering" | "ready" | "failed";
+
+export type SocialVideo = {
+  id: string;
+  social_idea_id: string;
+  status: SocialVideoStatus;
+  platform: string;
+  aspect_ratio: string;
+  style?: string | null;
+  tts_enabled: boolean;
+  stock_broll_enabled: boolean;
+  storage_url?: string | null;
+  thumbnail_url?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export const PLATFORM_OPTIONS: { value: Platform; label: string }[] = [
   { value: "instagram_reels", label: "Instagram Reels" },
   { value: "instagram_posts", label: "Instagram Posts" },

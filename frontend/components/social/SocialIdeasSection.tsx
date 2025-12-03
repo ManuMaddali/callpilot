@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { ActivePlatformTab, PLATFORM_OPTIONS, Platform, SocialVideoIdea } from "./types";
+import { ActivePlatformTab, PLATFORM_OPTIONS, Platform, SocialVideo, SocialVideoIdea } from "./types";
 
 type SocialIdeasSectionProps = {
   ideas: SocialVideoIdea[];
   activePlatform: ActivePlatformTab;
   onChangePlatformTab: (platform: ActivePlatformTab) => void;
+  videosByIdea: Record<string, SocialVideo | undefined>;
+  onGenerateVideo: (idea: SocialVideoIdea) => void;
+  onPreviewVideo: (video: SocialVideo) => void;
+  onRetryVideo: (videoId: string, ideaId: string) => void;
 };
 
-export function SocialIdeasSection({ ideas, activePlatform, onChangePlatformTab }: SocialIdeasSectionProps) {
+export function SocialIdeasSection({
+  ideas,
+  activePlatform,
+  onChangePlatformTab,
+  videosByIdea,
+  onGenerateVideo,
+  onPreviewVideo,
+  onRetryVideo,
+}: SocialIdeasSectionProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const ideaCounts = useMemo(() => {
@@ -44,6 +56,77 @@ export function SocialIdeasSection({ ideas, activePlatform, onChangePlatformTab 
   const handleCopyBeats = (idea: SocialVideoIdea) => {
     if (!idea.scriptBeats.length) return;
     void copyToClipboard(idea.scriptBeats.join("\n"));
+  };
+
+  const renderVideoControls = (idea: SocialVideoIdea) => {
+    const video = videosByIdea[idea.id];
+    if (!video) {
+      return (
+        <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => onGenerateVideo(idea)}>
+          Generate video
+        </button>
+      );
+    }
+
+    if (video.status === "queued" || video.status === "rendering") {
+      return (
+        <div className="inline-flex items-center rounded-full bg-surface px-3 py-1 text-xs text-muted">
+          <span className="mr-2 inline-flex h-3.5 w-3.5 animate-spin rounded-full border border-white/70 border-t-transparent"></span>
+          Rendering video…
+        </div>
+      );
+    }
+
+    if (video.status === "ready") {
+      const durationLabel = idea.durationSeconds ? `~${idea.durationSeconds}s` : "Short video";
+      const downloadDisabled = !video.storage_url;
+      return (
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onPreviewVideo(video)}
+            className="relative h-20 w-12 overflow-hidden rounded-lg border border-border/40"
+          >
+            {video.thumbnail_url ? (
+              <img src={video.thumbnail_url} alt={idea.title} className="h-full w-full object-cover" />
+            ) : (
+              <div className="h-full w-full bg-surface-alt" />
+            )}
+            <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs">▶</div>
+          </button>
+          <div className="flex flex-col gap-1 text-xs">
+            <p className="text-muted">
+              {video.platform} · {durationLabel}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={downloadDisabled ? undefined : video.storage_url ?? undefined}
+                className={`btn-secondary text-xs ${downloadDisabled ? "pointer-events-none opacity-50" : ""}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Download
+              </a>
+              <button type="button" className="btn-ghost text-xs" onClick={() => onPreviewVideo(video)}>
+                Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col gap-1 text-xs text-red-300">
+        <div className="flex items-center gap-2">
+          Video render failed.
+          <button type="button" className="btn-ghost text-[11px]" onClick={() => onRetryVideo(video.id, idea.id)}>
+            Retry
+          </button>
+        </div>
+        {video.error_message && <p className="text-[11px] text-red-200">{video.error_message}</p>}
+      </div>
+    );
   };
 
   return (
@@ -129,6 +212,7 @@ export function SocialIdeasSection({ ideas, activePlatform, onChangePlatformTab 
                     )}
                   </div>
                 )}
+                <div className="mt-3">{renderVideoControls(idea)}</div>
               </div>
             );
           })}
