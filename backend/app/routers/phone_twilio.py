@@ -31,11 +31,14 @@ def _twiml_message(message: str) -> str:
     )
 
 
-def _stream_twiml(stream_url: str, call_id: uuid.UUID) -> str:
+def _stream_twiml(stream_url: str, call_id: uuid.UUID, business_name: str | None = None) -> str:
+    greeting = "Connecting you to our AI assistant."
+    if business_name:
+        greeting = f"Thank you for calling {business_name}. Connecting you to our AI assistant now."
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         "<Response>"
-        '  <Say voice="alice">Connecting you to our AI agent.</Say>'
+        f'  <Say voice="Polly.Joanna">{greeting}</Say>'
         "  <Connect>"
         "    <!-- Stream inbound audio (Twilio will call our WS) -->"
         f'    <Stream url="{stream_url}" track="inbound_track">'
@@ -161,7 +164,7 @@ async def _handle_twilio_inbound_full_logic(
         )
         return Response(content=_twiml_message(message), media_type="text/xml")
 
-    return Response(content=_stream_twiml(stream_url, call.id), media_type="text/xml")
+    return Response(content=_stream_twiml(stream_url, call.id, business.name), media_type="text/xml")
 
 
 @router.api_route("/status", methods=["GET", "POST"])

@@ -28,9 +28,6 @@ RUN pip install --upgrade pip setuptools wheel
 COPY . .
 RUN pip install --no-cache-dir .
 
-# Explicitly ensure video deps and realtime websocket client are present
-RUN pip install --no-cache-dir moviepy Pillow "websockets>=13,<14"
-
 ENV APP_MODULE=app.main:app \
     GUNICORN_CONF=/app/gunicorn_conf.py \
     HOST=0.0.0.0 \
@@ -38,4 +35,4 @@ ENV APP_MODULE=app.main:app \
 
 EXPOSE 8000
 
-CMD ["gunicorn", "-c", "/app/gunicorn_conf.py", "app.main:app"]
+CMD ["/bin/sh", "-c", "alembic upgrade head && exec gunicorn -c /app/gunicorn_conf.py app.main:app"]

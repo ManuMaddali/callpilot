@@ -22,6 +22,7 @@ from app.models import (
     Review,
 )
 from app.services.order_handoff import send_order_handoff
+from app.services.order_notifications import OrderNotificationService
 from app.schemas import (
     PhoneAgentConfigCreate,
     PhoneDebugSimulateCallRequest,
@@ -304,20 +305,27 @@ def create_phone_order(
         phone_agent_config_id=call.phone_agent_config_id,
         phone_call_id=call.id,
         order_number=payload.order_number,
+        order_type=payload.order_type or "pickup",
         customer_name=payload.customer_name,
         customer_phone=payload.customer_phone,
         customer_email=payload.customer_email,
-        status=payload.status or "pending",
+        allergies=payload.allergies,
+        status=payload.status or "new",
         order_source=payload.order_source or "phone",
         items_json=payload.items,
         metadata_json=payload.metadata,
-        total_amount_cents=payload.total_amount_cents,
-        currency=payload.currency or "usd",
-        notification_status=payload.notification_status or "pending",
-        webhook_status=payload.webhook_status or "pending",
-        scheduled_at=payload.scheduled_at,
+        scheduled_for=payload.scheduled_for,
         notes=payload.notes,
+        subtotal_cents=payload.total_amount_cents or 0,
+        total_cents=payload.total_amount_cents or 0,
+        tax_cents=0,
     )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+
+    agent_config = db.get(PhoneAgentConfig, call.phone_agent_config_id)
+    OrderNotificationService.notify_new_order(order, business, agent_config)
     db.add(order)
     db.commit()
     db.refresh(order)

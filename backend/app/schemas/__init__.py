@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.phone_orders import PhoneOrderItemOut, PhoneOrderOut
+
 from app.schemas.social import (
     CampaignGoalsRequest,
     CampaignGoalsResponse,
@@ -447,9 +449,11 @@ class PhoneCallOut(BaseModel):
 class PhoneOrderCreate(BaseModel):
     phone_call_id: Optional[UUID] = None
     order_number: Optional[str] = None
+    order_type: Optional[Literal["pickup", "delivery"]] = "pickup"
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     customer_email: Optional[str] = None
+    allergies: Optional[str] = None
     status: Optional[str] = None
     order_source: Optional[str] = None
     items: Optional[List[Dict[str, Any]]] = None
@@ -458,31 +462,8 @@ class PhoneOrderCreate(BaseModel):
     currency: Optional[str] = None
     notification_status: Optional[str] = None
     webhook_status: Optional[str] = None
-    scheduled_at: Optional[datetime] = None
+    scheduled_for: Optional[datetime] = None
     notes: Optional[str] = None
-
-
-class PhoneOrderOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    phone_call_id: UUID
-    order_number: Optional[str] = None
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
-    customer_email: Optional[str] = None
-    status: str
-    order_source: str
-    items: Optional[List[Dict[str, Any]]] = None
-    metadata: Optional[Dict[str, Any]] = None
-    total_amount_cents: Optional[int] = None
-    currency: str
-    notification_status: str
-    webhook_status: str
-    scheduled_at: Optional[datetime] = None
-    notes: Optional[str] = None
-    created_at: datetime
-    updated_at: Optional[datetime] = None
 
 
 class PhoneCallWithTranscriptOut(PhoneCallOut):

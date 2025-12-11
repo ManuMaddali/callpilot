@@ -144,6 +144,11 @@ class Business(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    menu_items: Mapped[List["MenuItem"]] = relationship(
+        back_populates="business",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     phone_knowledge_entries: Mapped[List["PhoneKnowledgeEntry"]] = relationship(
         back_populates="business",
         passive_deletes=True,
@@ -176,6 +181,46 @@ class Business(Base):
     )
     audit_logs: Mapped[List["AuditLog"]] = relationship(back_populates="business")
     webhook_logs: Mapped[List["WebhookLog"]] = relationship(back_populates="business")
+
+
+class MenuItem(Base):
+    """Menu item that can be referenced by realtime phone orders."""
+
+    __tablename__ = "menu_items"
+    __table_args__ = (
+        Index("ix_menu_items_business_id", "business_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    price_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    allergen_tags: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="1",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    business: Mapped["Business"] = relationship(back_populates="menu_items")
+    order_items: Mapped[List["PhoneOrderItem"]] = relationship(back_populates="menu_item")
 
 
 class BusinessProfile(Base):
@@ -951,13 +996,14 @@ class PhoneTranscript(Base):
 
 
 class PhoneOrder(Base):
-    """Orders or bookings captured during AI-assisted calls."""
+    """Structured orders captured during AI-assisted calls."""
 
     __tablename__ = "phone_orders"
     __table_args__ = (
         Index("ix_phone_orders_business_id", "business_id"),
         Index("ix_phone_orders_call_id", "phone_call_id"),
         Index("ix_phone_orders_status", "status"),
+        Index("idx_phone_orders_business_created_at", "business_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -977,11 +1023,26 @@ class PhoneOrder(Base):
     customer_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     customer_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     customer_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    order_type: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="pickup",
+        server_default="pickup",
+    )
+    scheduled_for: Mapped[Optional[datetime]] = mapped_column(
+        "scheduled_for",
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    allergies: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    subtotal_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    tax_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    total_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
-        default="pending",
-        server_default="pending",
+        default="new",
+        server_default="new",
     )
     order_source: Mapped[str] = mapped_column(
         String(50),
@@ -1010,8 +1071,8 @@ class PhoneOrder(Base):
         default="pending",
         server_default="pending",
     )
-    scheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    raw_tool_payload: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     handoff_channel: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     handoff_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     handoff_external_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -1030,6 +1091,45 @@ class PhoneOrder(Base):
     business: Mapped["Business"] = relationship(back_populates="phone_orders")
     phone_agent_config: Mapped["PhoneAgentConfig"] = relationship(back_populates="phone_orders")
     phone_call: Mapped["PhoneCall"] = relationship(back_populates="orders")
+    items: Mapped[List["PhoneOrderItem"]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+
+
+class PhoneOrderItem(Base):
+    """Line item belonging to a realtime phone order."""
+
+    __tablename__ = "phone_order_items"
+    __table_args__ = (
+        Index("ix_phone_order_items_order_id", "phone_order_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    phone_order_id: Mapped[int] = mapped_column(
+        ForeignKey("phone_orders.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    menu_item_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("menu_items.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    raw_item_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unit_price_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    total_price_cents: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    special_instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    allergen_tags: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+
+    order: Mapped["PhoneOrder"] = relationship(back_populates="items")
+    menu_item: Mapped[Optional["MenuItem"]] = relationship(back_populates="order_items")
+
+
+Index(
+    "idx_menu_items_business_name",
+    MenuItem.business_id,
+    func.lower(MenuItem.name),
+)
 
 
 class AuditLog(Base):

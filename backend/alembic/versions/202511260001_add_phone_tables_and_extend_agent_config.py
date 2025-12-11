@@ -386,3 +386,5 @@ def downgrade() -> None:
     op.drop_column("phone_agent_configs", "opening_hour")
 
 
+
+

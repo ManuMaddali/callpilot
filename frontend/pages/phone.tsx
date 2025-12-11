@@ -3,6 +3,8 @@ import type { ChangeEvent, FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { withProtectedPage } from "../components/ProtectedRoute";
+import PhoneOrderDetailsDrawer from "../components/phone/PhoneOrderDetailsDrawer";
+import PhoneOrdersTable from "../components/phone/PhoneOrdersTable";
 import { ApiError, useApi } from "../hooks/useApi";
 import { useTenant } from "../hooks/useTenant";
 import { isFeatureEnabled } from "../lib/featureFlags";
@@ -13,6 +15,8 @@ import type {
   PhoneCallSummaryResponse,
   PhoneCallWithTranscript,
   PhoneKnowledgeEntry,
+  PhoneOrder,
+  PhoneOrderStatus,
   PhoneTranscript,
 } from "../types/phone";
 
@@ -104,6 +108,21 @@ const getEntryTags = (entry: PhoneKnowledgeEntry) => {
   return raw.filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0);
 };
 
+const PHONE_ORDER_STATUSES: { label: string; value: PhoneOrderStatus }[] = [
+  { label: "New", value: "new" },
+  { label: "In progress", value: "in_progress" },
+  { label: "Ready", value: "ready" },
+  { label: "Completed", value: "completed" },
+  { label: "Cancelled", value: "cancelled" },
+  { label: "Sent to POS", value: "sent_to_pos" },
+];
+
+const ORDERS_PER_PAGE = 6;
+
+type OrdersFilter = {
+  status: PhoneOrderStatus | "all";
+};
+
 function PhonePage() {
   const api = useApi();
   const { subscription, loading, error, refresh } = useTenant();
@@ -123,6 +142,7 @@ function PhonePage() {
   const [knowledgeError, setKnowledgeError] = useState<string | null>(null);
   const [deletingEntryId, setDeletingEntryId] = useState<number | null>(null);
 
+
   type CallsFilter = "recent" | "problem";
 
   const [callSummaries, setCallSummaries] = useState<PhoneCallSummary[]>([]);
@@ -135,11 +155,60 @@ function PhonePage() {
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
   const [simulatingCall, setSimulatingCall] = useState(false);
+  const [phoneOrders, setPhoneOrders] = useState<PhoneOrder[]>([]);
+  const [ordersFilter, setOrdersFilter] = useState<OrdersFilter>({ status: "all" });
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [orderUpdatingId, setOrderUpdatingId] = useState<number | null>(null);
+  const [ordersSearch, setOrdersSearch] = useState("");
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [selectedOrder, setSelectedOrder] = useState<PhoneOrder | null>(null);
 
   const selectedCallIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedCallIdRef.current = selectedCallId;
   }, [selectedCallId]);
+
+  const filteredOrders = useMemo(() => {
+    const query = ordersSearch.trim().toLowerCase();
+    if (!query) {
+      return phoneOrders;
+    }
+    return phoneOrders.filter((order) => {
+      const haystacks = [
+        order.customer_name,
+        order.customer_phone,
+        order.order_type,
+        order.allergies,
+        order.notes,
+      ]
+        .filter(Boolean)
+        .map((value) => value!.toLowerCase());
+      if (haystacks.some((value) => value.includes(query))) {
+        return true;
+      }
+      return order.items.some((item) => item.menu_item_name.toLowerCase().includes(query));
+    });
+  }, [ordersSearch, phoneOrders]);
+
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+  const paginatedOrders = useMemo(() => {
+    const start = (ordersPage - 1) * ORDERS_PER_PAGE;
+    return filteredOrders.slice(start, start + ORDERS_PER_PAGE);
+  }, [filteredOrders, ordersPage]);
+
+  useEffect(() => {
+    if (ordersPage > totalOrderPages) {
+      setOrdersPage(totalOrderPages);
+    }
+  }, [ordersPage, totalOrderPages]);
+
+  const orderStatusSummary = useMemo(() => {
+    return phoneOrders.reduce<Record<PhoneOrderStatus, number>>((acc, order) => {
+      acc[order.status as PhoneOrderStatus] = (acc[order.status as PhoneOrderStatus] || 0) + 1;
+      return acc;
+    }, {} as Record<PhoneOrderStatus, number>);
+  }, [phoneOrders]);
 
   const mapConfigToForm = useCallback((config: PhoneAgentConfig | null): AgentFormState => {
     if (!config) {
@@ -197,6 +266,22 @@ function PhonePage() {
     }
   }, [api]);
 
+  const fetchPhoneOrders = useCallback(async () => {
+    setOrdersLoading(true);
+    setOrdersError(null);
+    try {
+      const params = ordersFilter.status !== "all" ? `?status=${ordersFilter.status}` : "";
+      const orders = await api.get<PhoneOrder[]>(`/phone/orders${params}`);
+      setPhoneOrders(Array.isArray(orders) ? orders : []);
+      setOrdersPage(1);
+      setSelectedOrder(null);
+    } catch (err) {
+      setOrdersError(err instanceof Error ? err.message : "Unable to load phone orders.");
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [api, ordersFilter.status]);
+
   const fetchCallSummaries = useCallback(
     async (filter: CallsFilter, options?: { preferLatest?: boolean }) => {
       setCallsLoading(true);
@@ -234,7 +319,16 @@ function PhonePage() {
     void fetchAgentConfig();
     void fetchKnowledgeEntries();
     void fetchCallSummaries(callsFilter);
-  }, [callsFilter, fetchAgentConfig, fetchKnowledgeEntries, fetchCallSummaries, hasPhone, loading]);
+    void fetchPhoneOrders();
+  }, [
+    callsFilter,
+    fetchAgentConfig,
+    fetchKnowledgeEntries,
+    fetchCallSummaries,
+    fetchPhoneOrders,
+    hasPhone,
+    loading,
+  ]);
 
   useEffect(() => {
     if (!selectedCallId) {
@@ -367,12 +461,50 @@ function PhonePage() {
     }
   };
 
+  const handleOrdersFilterChange = (status: PhoneOrderStatus | "all") => {
+    setOrdersFilter({ status });
+  };
+
   const handleCallsFilterChange = (nextFilter: CallsFilter) => {
     if (nextFilter === callsFilter) {
       return;
     }
     setCallsFilter(nextFilter);
   };
+
+  const handleOrderSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setOrdersSearch(event.target.value);
+    setOrdersPage(1);
+  };
+
+  const handleOrdersPageChange = (page: number) => {
+    setOrdersPage(page);
+  };
+
+  const handleOrderSelect = (order: PhoneOrder) => {
+    setSelectedOrder(order);
+  };
+
+  const handleCloseOrderDetails = () => {
+    setSelectedOrder(null);
+  };
+
+  const handleUpdateOrderStatus = useCallback(
+    async (orderId: number, nextStatus: PhoneOrderStatus) => {
+      setOrderUpdatingId(orderId);
+      setOrdersError(null);
+      try {
+        const updated = await api.patch<PhoneOrder>(`/phone/orders/${orderId}`, { status: nextStatus });
+        setPhoneOrders((prev) => prev.map((order) => (order.id === orderId ? updated : order)));
+        setSelectedOrder((prev) => (prev && prev.id === orderId ? updated : prev));
+      } catch (err) {
+        setOrdersError(err instanceof Error ? err.message : "Unable to update order status.");
+      } finally {
+        setOrderUpdatingId(null);
+      }
+    },
+    [api],
+  );
 
   const renderLockedCard = () => (
     <div className="card space-y-4">
@@ -702,6 +834,73 @@ function PhonePage() {
               </button>
             </div>
           </form>
+        </section>
+
+        <section className="card space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-text">Phone orders</h2>
+            <p className="muted text-sm">Track AI captured orders, view details, and keep staff in sync.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={`app-pill text-xs ${
+                ordersFilter.status === "all" ? "app-pill--accent" : "bg-surface-alt text-muted"
+              }`}
+              onClick={() => handleOrdersFilterChange("all")}
+              disabled={ordersLoading && ordersFilter.status === "all"}
+            >
+              All
+            </button>
+            {PHONE_ORDER_STATUSES.map((status) => (
+              <button
+                type="button"
+                key={status.value}
+                className={`app-pill text-xs ${
+                  ordersFilter.status === status.value ? "app-pill--accent" : "bg-surface-alt text-muted"
+                }`}
+                onClick={() => handleOrdersFilterChange(status.value)}
+                disabled={ordersLoading && ordersFilter.status === status.value}
+              >
+                {status.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-wrap gap-2">
+              {PHONE_ORDER_STATUSES.map((status) => (
+                <span key={status.value} className="app-pill text-xs">
+                  <span className="font-semibold">{orderStatusSummary[status.value] || 0}</span> {status.label}
+                </span>
+              ))}
+            </div>
+            <div className="w-full md:w-64">
+              <input
+                type="search"
+                placeholder="Search name, phone, item…"
+                value={ordersSearch}
+                onChange={handleOrderSearchChange}
+              />
+            </div>
+          </div>
+          {ordersError && <p className="text-sm text-danger">{ordersError}</p>}
+          <PhoneOrdersTable
+            orders={paginatedOrders}
+            loading={ordersLoading}
+            onRefresh={fetchPhoneOrders}
+            updatingId={orderUpdatingId}
+            onUpdateStatus={handleUpdateOrderStatus}
+            onSelectOrder={handleOrderSelect}
+            page={ordersPage}
+            totalPages={totalOrderPages}
+            onPageChange={handleOrdersPageChange}
+          />
+          <PhoneOrderDetailsDrawer
+            order={selectedOrder}
+            onClose={handleCloseOrderDetails}
+            onUpdateStatus={handleUpdateOrderStatus}
+            updatingId={orderUpdatingId}
+          />
         </section>
 
         <section className="card space-y-4">

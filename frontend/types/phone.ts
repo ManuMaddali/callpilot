@@ -37,23 +37,58 @@ export type PhoneKnowledgeEntry = {
   updated_at?: string | null;
 };
 
+export type PhoneOrderItem = {
+  id: number;
+  menu_item_id?: number | null;
+  menu_item_name: string;
+  raw_item_name: string;
+  quantity: number;
+  unit_price_cents?: number | null;
+  total_price_cents?: number | null;
+  special_instructions?: string | null;
+  allergies?: string[] | null;
+  allergen_tags?: string[] | null;
+};
+
+export type PhoneOrderDeliveryAddress = {
+  line1?: string;
+  line2?: string;
+  city?: string;
+  instructions?: string;
+};
+
+export type PhoneOrderStatus =
+  | "pending"
+  | "new"
+  | "confirmed"
+  | "in_progress"
+  | "ready"
+  | "completed"
+  | "cancelled"
+  | "sent_to_pos";
+
 export type PhoneOrder = {
   id: number;
+  business_id: number;
   phone_call_id: string;
   order_number?: string | null;
+  order_type: string;
+  scheduled_for?: string | null;
+  delivery_address?: PhoneOrderDeliveryAddress | null;
+  delivery_instructions?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
   customer_email?: string | null;
-  status: string;
-  order_source: string;
-  total_amount_cents?: number | null;
-  currency: string;
-  notification_status: string;
-  webhook_status: string;
-  scheduled_at?: string | null;
+  allergies?: string | null;
   notes?: string | null;
+  status: PhoneOrderStatus;
+  subtotal_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  notification_status?: string | null;
   created_at: string;
-  updated_at?: string | null;
+  updated_at: string;
+  items: PhoneOrderItem[];
 };
 
 export type PhoneCall = {

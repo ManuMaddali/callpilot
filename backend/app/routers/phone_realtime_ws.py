@@ -84,6 +84,8 @@ async def phone_realtime_ws(
         system_prompt=system_prompt,
         business_id=business.id,
         phone_agent_config_id=agent_config.id,
+        business_name=business.name,
+        business_timezone=business.time_zone,
     )
 
     try:

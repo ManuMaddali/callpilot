@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_business, get_current_user, require_phone_feature
-from app.models import PhoneAgentConfig
+from app.models import PhoneAgentConfig, PhoneOrder, PhoneOrderItem
 from app.schemas import (
     PhoneAgentConfigCreate,
     PhoneAgentConfigOut,
@@ -20,21 +21,19 @@ from app.schemas import (
     PhoneKnowledgeEntryCreate,
     PhoneKnowledgeEntryOut,
     PhoneOrderCreate,
-    PhoneOrderOut,
     PhoneTranscriptOut,
     PhoneSimulateRequest,
     PhoneSimulateResponse,
 )
+from app.schemas.phone_orders import PhoneOrderOut, serialize_phone_order
 from app.services.phone_agent import (
     create_phone_knowledge_entry,
-    create_phone_order,
     debug_simulate_phone_call,
     delete_phone_knowledge_entry,
     get_phone_agent_config,
     get_phone_call_with_transcript,
     list_phone_calls_for_business,
     list_phone_knowledge_entries,
-    list_phone_orders_for_business,
     simulate_phone_answer,
     upsert_phone_agent_config,
 )
@@ -196,37 +195,6 @@ def debug_simulate_call(
     return _serialize_call_with_transcript(call, transcript, orders)
 
 
-@router.post("/orders", response_model=PhoneOrderOut, status_code=status.HTTP_201_CREATED)
-def create_phone_order_endpoint(
-    payload: PhoneOrderCreate,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
-    current_business=Depends(get_current_business),
-) -> PhoneOrderOut:
-    _ = current_user
-    try:
-        order = create_phone_order(db, current_business, payload)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-    return _serialize_order(order)
-
-
-@router.get("/orders", response_model=List[PhoneOrderOut])
-def list_phone_orders(
-    limit: int = 50,
-    status: Optional[str] = None,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
-    current_business=Depends(get_current_business),
-) -> List[PhoneOrderOut]:
-    _ = current_user
-    orders = list_phone_orders_for_business(db, current_business, limit=limit, status=status)
-    return [_serialize_order(order) for order in orders]
-
-
 @router.post("/simulate", response_model=PhoneSimulateResponse)
 def simulate_phone(
     payload: PhoneSimulateRequest,
@@ -337,28 +305,7 @@ def _serialize_transcript(transcript) -> Optional[PhoneTranscriptOut]:
 
 
 def _serialize_order(order) -> PhoneOrderOut:
-    return PhoneOrderOut.model_validate(
-        {
-            "id": order.id,
-            "phone_call_id": order.phone_call_id,
-            "order_number": order.order_number,
-            "customer_name": order.customer_name,
-            "customer_phone": order.customer_phone,
-            "customer_email": order.customer_email,
-            "status": order.status,
-            "order_source": order.order_source,
-            "items": order.items_json,
-            "metadata": order.metadata_json,
-            "total_amount_cents": order.total_amount_cents,
-            "currency": order.currency,
-            "notification_status": order.notification_status,
-            "webhook_status": order.webhook_status,
-            "scheduled_at": order.scheduled_at,
-            "notes": order.notes,
-            "created_at": order.created_at,
-            "updated_at": order.updated_at,
-        }
-    )
+    return serialize_phone_order(order)
 
 
 def _serialize_call_with_transcript(
