@@ -11,12 +11,12 @@ An AI co-pilot for local businesses (restaurants, cafés, salons, barbers, spas)
 
 ## Screenshots
 
-- Landing page — `![Landing](docs/screenshots/LandingPage1.png)`
-- Dashboard view — `![Dashboard](docs/screenshots/dashboard.png)`
-- Pricing  — `![Pricing](docs/screenshots/pricing.png)`
-- Social content packs — `![Social](docs/screenshots/social.png)`
-- Phone agent workspace — `![Phone Agent](docs/screenshots/phone.png)`
-- Team Roster - `![Team Roster](docs/screenshots/team.png)`
+- Landing page — ![Landing](docs/screenshots/LandingPage1.png)
+- Dashboard view — ![Dashboard](docs/screenshots/dashboard.png)
+- Pricing — ![Pricing](docs/screenshots/pricing.png)
+- Social content packs — ![Social](docs/screenshots/social.png)
+- Phone agent workspace — ![Phone Agent](docs/screenshots/phone.png)
+- Team Roster — ![Team Roster](docs/screenshots/team.png)
 
 ## Overview
 - Backend-first SaaS built with FastAPI, SQLAlchemy 2.0, Alembic, and OpenAI (gpt-4o-mini).
