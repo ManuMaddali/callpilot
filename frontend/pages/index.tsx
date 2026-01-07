@@ -1,9 +1,10 @@
 import Link from "next/link";
 
 const stats = [
-  { label: "Hours saved weekly", value: "10–15", helper: "per location" },
-  { label: "Faster response time", value: "5x", helper: "reviews + calls" },
-  { label: "New bookings captured", value: "24/7", helper: "AI receptionist" },
+  { label: "Calls answered after-hours", value: "98%", helper: "kept within 3 rings" },
+  { label: "Median review reply time", value: "11 min", helper: "across locations" },
+  { label: "Posts scheduled this week", value: "14", helper: "Instagram + TikTok" },
+  { label: "Bookings captured", value: "24", helper: "past 7 days" },
 ];
 
 const pillars = [
@@ -83,9 +84,10 @@ export default function Home() {
                 The AI growth desk for modern local businesses.
               </h1>
               <p className="text-base text-muted md:text-lg max-w-2xl">
-                Launch social campaigns, reply to every review, and capture every call with one AI-powered platform.
-                No agencies. No extra headcount. Just results you can see weekly.
+                Never miss a call, reply to every review, and keep your socials active — all from one AI platform that
+                runs your front desk and growth calendar together.
               </p>
+              <p className="text-sm text-muted">Built for restaurants, salons, and service pros.</p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link href="/signup">
@@ -93,15 +95,13 @@ export default function Home() {
                   Start free
                 </button>
               </Link>
-              <Link href="/pricing">
-                <button type="button" className="secondary">
-                  View pricing
-                </button>
-              </Link>
               <Link href="/phone">
                 <button type="button" className="secondary border-accent text-accent bg-transparent hover:bg-accent-soft">
-                  See AI phone agent
+                  Talk to the AI phone agent
                 </button>
+              </Link>
+              <Link href="/pricing" className="text-sm font-semibold text-muted underline-offset-4 hover:text-text hover:underline">
+                View pricing
               </Link>
             </div>
             <div className="flex flex-wrap gap-4 text-sm text-muted">
@@ -120,7 +120,7 @@ export default function Home() {
                 Real-time AI updates
               </span>
             </div>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2">
               {stats.map((item) => (
                 <div key={item.label} className="rounded-2xl border border-border/60 bg-surface-alt p-4 shadow-soft">
                   <p className="text-xs uppercase tracking-wide text-muted">{item.label}</p>
@@ -133,17 +133,78 @@ export default function Home() {
               <p className="text-sm font-semibold text-text">Today&apos;s automation queue</p>
               <ul className="space-y-2 text-sm text-muted">
                 <li className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-success" /> 12 review replies scheduled
+                  <span className="h-2 w-2 rounded-full bg-success" /> Review replies waiting approval (7)
                 </li>
                 <li className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-accent" /> 6 calls routed to staff with summaries
+                  <span className="h-2 w-2 rounded-full bg-accent" /> Calls routed to staff with summaries (6)
                 </li>
                 <li className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-warning" /> 4 social posts in approval
+                  <span className="h-2 w-2 rounded-full bg-warning" /> Posts scheduled for this week (5)
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-info" /> Bookings captured and logged (4)
                 </li>
               </ul>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span className="font-semibold text-text">Trusted by local operators</span>
+          {["Restaurants", "Salons", "Clinics", "Service pros"].map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted"
+            >
+              {name}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold uppercase tracking-wide text-muted">What&apos;s included</p>
+          <h2 className="text-2xl font-semibold text-text">Everything in one growth + front desk system</h2>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              title: "Social Studio",
+              body: "Campaign scripts, shot lists, and scheduled posts that match your promos.",
+              bullets: ["Ready-to-film scripts", "Auto captions + export"],
+            },
+            {
+              title: "Review Copilot",
+              body: "Tone-matched replies with human escalation when needed.",
+              bullets: ["Brand-voice replies", "Escalate sensitive reviews"],
+            },
+            {
+              title: "AI Receptionist",
+              body: "Answers FAQs, books appointments, and routes calls instantly.",
+              bullets: ["Bookings + routing", "Summaries after every call"],
+            },
+            {
+              title: "Unified Queue",
+              body: "One inbox for approvals, summaries, and transcripts across channels.",
+              bullets: ["Approval-first mode", "Transcripts + status"],
+            },
+          ].map((item) => (
+            <div key={item.title} className="card space-y-3">
+              <h3 className="text-lg font-semibold text-text">{item.title}</h3>
+              <p className="text-sm text-muted">{item.body}</p>
+              <ul className="space-y-1 text-sm text-muted">
+                {item.bullets.map((bullet) => (
+                  <li key={bullet} className="flex items-start gap-2">
+                    <span className="mt-1 h-2 w-2 rounded-full bg-accent"></span>
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -211,6 +272,7 @@ export default function Home() {
             </div>
           ))}
         </div>
+        <p className="text-sm text-muted">Start in approval mode. Switch to autopilot when you&apos;re confident.</p>
       </section>
 
       <section className="rounded-3xl bg-surface-alt p-10 shadow-soft-lg space-y-6">
@@ -220,21 +282,20 @@ export default function Home() {
         </div>
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-2xl border border-border bg-surface p-5 shadow-soft space-y-3">
-            <p className="text-sm text-muted">
-              “We launched weekly promos without hiring an agency. The AI receptionist alone paid for the platform in the
-              first month.”
+            <p className="text-base leading-relaxed text-muted">
+              “Weekly promos go out without agencies. The AI receptionist paid for itself in month one.”
             </p>
             <p className="text-xs font-semibold text-text">Owner, multi-location restaurant</p>
           </div>
           <div className="rounded-2xl border border-border bg-surface p-5 shadow-soft space-y-3">
-            <p className="text-sm text-muted">
-              “Review replies went from days to minutes, and the tone finally matches how we speak to guests.”
+            <p className="text-base leading-relaxed text-muted">
+              “Replies dropped from days to minutes, and every message finally sounds like us.”
             </p>
             <p className="text-xs font-semibold text-text">GM, hospitality group</p>
           </div>
           <div className="rounded-2xl border border-border bg-surface p-5 shadow-soft space-y-3">
-            <p className="text-sm text-muted">
-              “We stopped missing calls after hours. Summaries route to Slack so the team knows what to do when they open.”
+            <p className="text-base leading-relaxed text-muted">
+              “After-hours calls get answered, summarized, and routed. The team opens with a to-do list.”
             </p>
             <p className="text-xs font-semibold text-text">Founder, salon & spa</p>
           </div>
@@ -259,18 +320,16 @@ export default function Home() {
         <div className="flex flex-wrap justify-center gap-3">
           <Link href="/signup">
             <button type="button" className="primary">
-              Get started
-            </button>
-          </Link>
-          <Link href="/pricing">
-            <button type="button" className="secondary">
-              View pricing
+              Start free
             </button>
           </Link>
           <Link href="/phone">
             <button type="button" className="secondary border-accent text-accent bg-transparent hover:bg-accent-soft">
               Talk to the AI phone agent
             </button>
+          </Link>
+          <Link href="/pricing" className="text-sm font-semibold text-muted underline-offset-4 hover:text-text hover:underline">
+            View pricing
           </Link>
         </div>
       </section>
