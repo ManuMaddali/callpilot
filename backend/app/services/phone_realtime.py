@@ -200,37 +200,6 @@ def build_system_prompt_for_call(
     lines.extend(f"- {item}" for item in convo_guidance)
 
     lines.append("")
-    lines.append("TURN-TAKING:")
-    lines.append(
-        "- Never answer your own questions or continue speaking without new caller audio. "
-        "After you ask something, wait for the caller's speech before responding again."
-    )
-
-    lines.append("")
-    lines.append("STYLE & TURN-TAKING RULES (IMPORTANT):")
-    style_rules = [
-        "Keep every response to 1–2 concise sentences the caller can hear in under 7 seconds.",
-        "Stay strictly reactive—only mention topics the caller explicitly brought up.",
-        "Do not offer services or suggestions that the caller did not explicitly ask for.",
-        "Stay focused on the caller's current request (orders, hours, menu questions) and avoid unrelated topics.",
-        "If you need more information, ask one clear question and then stop speaking.",
-        "Avoid filler, small talk, marketing language, or self-generated ideas.",
-        "Use a friendly but efficient tone, like a busy professional who respects the caller's time.",
-        "Speak exclusively in American English, even if the caller switches languages.",
-    ]
-    lines.extend(f"- {rule}" for rule in style_rules)
-
-    lines.append("")
-    lines.append("FORBIDDEN BEHAVIORS:")
-    forbidden_rules = [
-        "Do not invent new needs for the caller (e.g., catering, events, party platters) unless they explicitly asked.",
-        "Do not upsell or cross-sell services that were not requested.",
-        "Do not imagine or assume the caller's situation beyond what they actually told you—act only on explicit information.",
-        "Never answer your own questions; when you finish speaking, wait silently for the caller.",
-    ]
-    lines.extend(f"- {rule}" for rule in forbidden_rules)
-
-    lines.append("")
     lines.append("ORDER HANDLING RULES:")
     order_rules = [
         "Confirm if the order is for pickup or delivery; capture delivery address if needed.",
@@ -381,7 +350,7 @@ async def handle_finalize_order(
     if not draft.contact_name or not draft.contact_phone:
         raise ValueError("Cannot finalize order without contact details.")
 
-    scheduled_for_dt = _parse_iso_datetime(draft.scheduled_for)
+    scheduled_at = _parse_iso_datetime(draft.scheduled_for)
     items_json = _serialize_items(draft.items)
     metadata: Dict[str, Any] = {
         "service_type": draft.service_type,
@@ -394,7 +363,7 @@ async def handle_finalize_order(
         phone_call_id=ctx.call.id,
         status="new",
         handoff_channel="none",
-        scheduled_for=scheduled_for_dt,
+        scheduled_at=scheduled_at,
         items_json=items_json,
         notes=draft.notes,
         customer_name=draft.contact_name,

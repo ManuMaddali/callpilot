@@ -2,6 +2,20 @@
 
 An AI co-pilot for local businesses (restaurants, cafés, salons, barbers, spas) that automates growth with review intelligence, social content, and a phone agent—fully multi-tenant and feature-gated by plan.
 
+## Project Snapshot (Jan 2026)
+- Multi-tenant FastAPI + Next.js app for reviews, social content, and an AI phone agent.
+- Plans + feature gating, Google reviews sync, brand-aware AI outputs, and Stripe billing are in place.
+- Postman collections for auth, reviews, social, billing/Stripe, and admin live in the repo root.
+- Deployment: Docker/Compose, Sentry, audit/rate limiting, admin APIs; docs in `docs/deployment.md` and `docs/api/public-openapi.md`.
+- Phone agent backend supports config + simulation; telephony hookup and richer frontend UI wiring are next.
+
+## Screenshots (placeholders)
+- Dashboard view (add image path when available)
+- Pricing + Stripe checkout flow (add image path when available)
+- Reviews with AI replies (add image path when available)
+- Social content packs (add image path when available)
+- Phone agent workspace (placeholder UI) (add image path when available)
+
 ## Overview
 - Backend-first SaaS built with FastAPI, SQLAlchemy 2.0, Alembic, and OpenAI (gpt-4o-mini).
 - Every user belongs to a single business via Membership; data isolation is enforced with `get_current_business`.
@@ -167,4 +181,4 @@ This maps the configured Stripe price IDs to the seeded plans so Checkout can lo
 See `docs/deployment.md` for Docker/Render/Fly instructions and `frontend/README.md` for the Next.js stack.
 
 ## Status
-All Phase 10 objectives are in place; backend + frontend are production-ready with deployment, monitoring, and admin tooling.
+All Phase 10 objectives are in place; backend + frontend are production-ready with deployment, monitoring, and admin tooling. Phone agent simulation is shipped; full telephony and richer UI wiring are the next milestone.

@@ -301,6 +301,7 @@ class PhoneRealtimeBridge:
                     "Failed to load phone agent context",
                     extra={"call_id": self.call_id, "business_id": self.business_id},
                 )
+                log_call_event(self.call_id, "error", {"error": "Failed to load phone agent context"})
             finally:
                 db.close()
 
@@ -529,6 +530,7 @@ class PhoneRealtimeBridge:
 
         except Exception as exc:
             logger.exception("PhoneRealtimeBridge crashed", extra={"call_id": self.call_id})
+            log_call_event(self.call_id, "error", {"error": str(exc)})
         finally:
             if openai_ws is not None and not openai_ws.closed:
                 with contextlib.suppress(Exception):
@@ -593,6 +595,11 @@ class PhoneRealtimeBridge:
         }
 
         await openai_ws.send(json.dumps(event))
+        log_call_event(
+            self.call_id,
+            "session_update",
+            {"instructions_preview": instructions[:300]},
+        )
         logger.info(
             "Sent OpenAI session.update",
             extra={
@@ -622,6 +629,11 @@ class PhoneRealtimeBridge:
         await openai_ws.send(json.dumps(event))
         self._model_response_in_flight = True
         self._has_sent_initial_greeting = True
+        log_call_event(
+            self.call_id,
+            "model_response_text",
+            {"delta": greeting_text},
+        )
         logger.info(
             "Sent pre-rendered English greeting",
             extra={
@@ -687,6 +699,7 @@ class PhoneRealtimeBridge:
                             "call_sid": start_meta.get("callSid"),
                         },
                     )
+                    log_call_event(self.call_id, "twilio_media_start", payload)
                     continue
 
                 if event_type == "media":
@@ -706,6 +719,15 @@ class PhoneRealtimeBridge:
                         json.dumps({"type": "input_audio_buffer.append", "audio": payload_b64})
                     )
                     self._input_audio_buffer.append(payload_b64)
+                    log_call_event(
+                        self.call_id,
+                        "twilio_media",
+                        {
+                            "stream_sid": self.stream_sid,
+                            "event": "media",
+                            "payload_len": len(media_payload) if media_payload else 0,
+                        },
+                    )
 
                     now = time.monotonic()
                     should_commit = False
@@ -743,6 +765,8 @@ class PhoneRealtimeBridge:
                         await self._clear_openai_audio_buffer(openai_ws, "twilio_stop_no_speech")
                         self._state = ConversationState.IDLE
                     self._had_voiced_audio = False
+                    log_call_event(self.call_id, "twilio_media_stop", payload)
+                    log_call_event(self.call_id, "call_end", {"reason": "twilio_stop"})
                     break
 
                 logger.debug(
@@ -751,6 +775,7 @@ class PhoneRealtimeBridge:
                 )
         except Exception as exc:
             logger.exception("Twilio -> OpenAI loop error", extra={"call_id": self.call_id})
+            log_call_event(self.call_id, "error", {"error": str(exc)})
         finally:
             self._state = ConversationState.IDLE
             self._twilio_closed.set()
@@ -794,6 +819,12 @@ class PhoneRealtimeBridge:
                     if not delta_b64 or not response_id:
                         continue
 
+                    audio_bytes: Optional[bytes]
+                    try:
+                        audio_bytes = base64.b64decode(delta_b64)
+                    except Exception:
+                        audio_bytes = None
+
                     twilio_ready_payload = self._openai_delta_to_twilio_payload(delta_b64)
                     if not twilio_ready_payload:
                         continue
@@ -816,7 +847,17 @@ class PhoneRealtimeBridge:
                         )
                     except WebSocketDisconnect:
                         return
+                    if audio_bytes is not None:
+                        log_call_event(
+                            self.call_id,
+                            "model_audio_chunk",
+                            {"byte_length": len(audio_bytes)},
+                        )
                     self._state = ConversationState.SPEAKING
+                    continue
+
+                if event_type in {"response.audio.started", "response.audio.start"}:
+                    log_call_event(self.call_id, "model_audio_start", {"response_id": payload.get("response_id")})
                     continue
 
                 if event_type == "response.created":
@@ -863,6 +904,7 @@ class PhoneRealtimeBridge:
                             "text": full_text[:300],
                         },
                     )
+                    log_call_event(self.call_id, "model_response_text_final", {"message": full_text})
                     continue
 
                 if event_type == "response.audio_transcript.delta":
@@ -870,6 +912,7 @@ class PhoneRealtimeBridge:
                     delta_text = payload.get("delta")
                     if response_id and delta_text:
                         self._response_transcript_buffers.setdefault(response_id, []).append(delta_text)
+                        log_call_event(self.call_id, "caller_transcript", {"chunk": delta_text})
                     continue
 
                 if event_type == "response.audio_transcript.done":
@@ -882,6 +925,7 @@ class PhoneRealtimeBridge:
                             "Model audio transcript done",
                             extra={"call_id": self.call_id, "response_id": response_id, "text": transcript[:300]},
                         )
+                        log_call_event(self.call_id, "caller_transcript", {"chunk": transcript})
                     continue
 
                 if event_type in {"response.audio.done", "response.audio.completed"}:
@@ -890,6 +934,7 @@ class PhoneRealtimeBridge:
                         "OpenAI audio stream done",
                         extra={"call_id": self.call_id, "response_id": response_id},
                     )
+                    log_call_event(self.call_id, "model_audio_end", {"response_id": response_id})
                     continue
 
                 if event_type == "response.function_call_arguments.delta":
@@ -943,6 +988,11 @@ class PhoneRealtimeBridge:
                     )
                     continue
 
+                if event_type == "error":
+                    logger.error("OpenAI realtime error", extra={"call_id": self.call_id, "error": payload.get("error")})
+                    log_call_event(self.call_id, "error", {"error": payload.get("error")})
+                    continue
+
                 logger.debug(
                     "Unhandled OpenAI event",
                     extra={"call_id": self.call_id, "event_type": event_type},
@@ -951,11 +1001,14 @@ class PhoneRealtimeBridge:
             logger.info("Twilio WS disconnected while streaming", extra={"call_id": self.call_id})
         except (ConnectionClosed, ConnectionClosedError, ConnectionClosedOK):
             logger.info("OpenAI WebSocket closed", extra={"call_id": self.call_id})
+            log_call_event(self.call_id, "call_end", {"reason": "openai_ws_closed"})
         except Exception as exc:
             logger.exception("OpenAI -> Twilio loop error", extra={"call_id": self.call_id})
+            log_call_event(self.call_id, "error", {"error": str(exc)})
         finally:
             self._state = ConversationState.IDLE
             self._openai_closed.set()
+            log_call_event(self.call_id, "call_end", {"reason": "openai_loop_finished"})
             logger.info("OpenAI -> Twilio loop finished", extra={"call_id": self.call_id})
 
     def _cleanup_response_buffers(self, response_id: Optional[str]) -> None:
@@ -1045,7 +1098,9 @@ class PhoneRealtimeBridge:
             return
 
         if tool_name == "finalize_order":
-            await self._handle_finalize_order(args)
+            log_call_event(self.call_id, "tool_call", {"tool_name": tool_name, "arguments": args})
+            result = await self._handle_finalize_order(args)
+            log_call_event(self.call_id, "tool_result", {"tool_name": tool_name, "result": result})
         else:
             logger.debug(
                 "Ignoring unsupported tool call",
@@ -1155,6 +1210,7 @@ class PhoneRealtimeBridge:
                 "Failed to persist finalize_order payload",
                 extra={"call_id": self.call_id},
             )
+            log_call_event(self.call_id, "error", {"error": "Failed to persist finalize_order payload"})
         finally:
             session.close()
 
