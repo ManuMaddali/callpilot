@@ -71,9 +71,52 @@ const formatDateTime = (value?: string | null) => {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
 
-const formatDuration = (seconds?: number | null) => {
-  if (!seconds || seconds <= 0) {
+const formatDateParts = (value?: string | null) => {
+  if (!value) {
+    return { date: "", time: "" };
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return { date: value, time: "" };
+  }
+  return {
+    date: date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
+    time: date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+  };
+};
+
+const formatDateCompact = (value?: string | null) => {
+  if (!value) {
     return "";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · ${date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+};
+
+const normalizeCallStatus = (call: PhoneCallSummary) => {
+  const base = call.status || "unknown";
+  if (base === "in_progress" && call.started_at) {
+    const started = new Date(call.started_at).getTime();
+    if (!Number.isNaN(started)) {
+      const elapsedMs = Date.now() - started;
+      // Stale in-progress calls older than 30 minutes are treated as completed for display.
+      if (elapsedMs > 30 * 60 * 1000) {
+        return "completed";
+      }
+    }
+  }
+  return base;
+};
+
+const formatDuration = (seconds?: number | null) => {
+  if (seconds == null) {
+    return "";
+  }
+  if (seconds <= 0) {
+    return "0s";
   }
   const minutes = Math.floor(seconds / 60);
   const remaining = seconds % 60;
@@ -585,42 +628,89 @@ function PhonePage() {
       );
     }
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface-alt">
+        <table className="w-full min-w-[760px] table-fixed text-left text-sm">
+          <colgroup>
+            <col style={{ width: "180px" }} />
+            <col />
+            <col style={{ width: "140px" }} />
+            <col style={{ width: "110px" }} />
+            <col style={{ width: "110px" }} />
+            <col style={{ width: "120px" }} />
+          </colgroup>
           <thead>
-            <tr className="text-xs uppercase text-muted">
-              <th className="py-2 pr-3 font-semibold">Time</th>
-              <th className="py-2 pr-3 font-semibold">Caller</th>
-              <th className="py-2 pr-3 font-semibold">Status</th>
-              <th className="py-2 pr-3 font-semibold">Duration</th>
-              <th className="py-2 pr-3 font-semibold">Order?</th>
-              <th className="py-2 pl-3 text-right font-semibold">Actions</th>
+            <tr className="text-xs uppercase text-muted tracking-wide">
+              <th className="py-3 px-4 font-semibold">Time</th>
+              <th className="py-3 px-4 font-semibold">Caller</th>
+              <th className="py-3 px-4 font-semibold">Status</th>
+              <th className="py-3 px-4 text-center font-semibold">Duration</th>
+              <th className="py-3 px-4 text-center font-semibold">Order?</th>
+              <th className="py-3 px-4 text-right font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody>
             {callSummaries.map((call) => {
               const isActive = call.id === selectedCallId;
+              const { date, time } = formatDateParts(call.started_at);
+              const normalizedStatus = normalizeCallStatus(call);
+              const statusLabel = (normalizedStatus || "unknown").replace("_", " ");
+              const statusTone =
+                normalizedStatus === "completed"
+                  ? "app-pill--success"
+                  : normalizedStatus === "missed"
+                    ? "app-pill--warning"
+                    : normalizedStatus === "in_progress"
+                      ? "app-pill--accent"
+                      : "bg-surface text-muted border border-border";
               return (
                 <tr
                   key={call.id}
-                  className={`border-t border-border text-sm ${isActive ? "bg-accent-soft/20" : ""}`}
+                  onClick={() => setSelectedCallId(call.id)}
+                  className={`border-t border-border text-sm align-middle transition-colors cursor-pointer ${
+                    isActive ? "bg-accent-soft/25" : "hover:bg-surface/60"
+                  }`}
                 >
-                  <td className="py-2 pr-3">{formatDateTime(call.started_at)}</td>
-                  <td className="py-2 pr-3 font-medium text-text">{call.caller_number_masked || "Unknown"}</td>
-                  <td className="py-2 pr-3">
-                    <span className="app-pill text-xs capitalize">{call.status || "unknown"}</span>
+                  <td className="py-3.5 px-4">
+                    {date ? (
+                      <div className="leading-tight">
+                        <div className="text-sm font-medium text-text">{date}</div>
+                        {time ? <div className="text-xs text-muted">{time}</div> : null}
+                      </div>
+                    ) : (
+                      <div className="text-sm text-muted">—</div>
+                    )}
                   </td>
-                  <td className="py-2 pr-3">{formatDuration(call.duration_seconds) || "—"}</td>
-                  <td className="py-2 pr-3">
-                    <span
-                      className={`app-pill text-xs ${
-                        call.has_order ? "app-pill--success" : "text-muted"}`}
-                    >
-                      {call.has_order ? "Yes" : "No"}
+                  <td className="py-3.5 px-4 font-medium text-text">
+                    <span className="block truncate whitespace-nowrap">
+                      {call.caller_number_masked || "Unknown"}
                     </span>
                   </td>
-                  <td className="py-2 pl-3 text-right">
-                    <button type="button" className="text-accent" onClick={() => setSelectedCallId(call.id)}>
+                  <td className="py-3.5 px-4">
+                    <span
+                      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusTone}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-center">{formatDuration(call.duration_seconds) || "—"}</td>
+                  <td className="py-3.5 px-4 text-center">
+                    {call.has_order ? (
+                      <span className="inline-flex items-center rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success">
+                        Yes
+                      </span>
+                    ) : (
+                      <span className="text-sm text-muted">No</span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90 focus:outline-none shadow-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-alt"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedCallId(call.id);
+                      }}
+                    >
                       View
                     </button>
                   </td>
@@ -841,46 +931,48 @@ function PhonePage() {
             <h2 className="text-lg font-semibold text-text">Phone orders</h2>
             <p className="muted text-sm">Track AI captured orders, view details, and keep staff in sync.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={`app-pill text-xs ${
-                ordersFilter.status === "all" ? "app-pill--accent" : "bg-surface-alt text-muted"
-              }`}
-              onClick={() => handleOrdersFilterChange("all")}
-              disabled={ordersLoading && ordersFilter.status === "all"}
-            >
-              All
-            </button>
-            {PHONE_ORDER_STATUSES.map((status) => (
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                key={status.value}
                 className={`app-pill text-xs ${
-                  ordersFilter.status === status.value ? "app-pill--accent" : "bg-surface-alt text-muted"
+                  ordersFilter.status === "all" ? "app-pill--accent" : "bg-surface-alt text-muted"
                 }`}
-                onClick={() => handleOrdersFilterChange(status.value)}
-                disabled={ordersLoading && ordersFilter.status === status.value}
+                onClick={() => handleOrdersFilterChange("all")}
+                disabled={ordersLoading && ordersFilter.status === "all"}
               >
-                {status.label}
+                All
               </button>
-            ))}
-          </div>
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap gap-2">
               {PHONE_ORDER_STATUSES.map((status) => (
-                <span key={status.value} className="app-pill text-xs">
-                  <span className="font-semibold">{orderStatusSummary[status.value] || 0}</span> {status.label}
-                </span>
+                <button
+                  type="button"
+                  key={status.value}
+                  className={`app-pill text-xs ${
+                    ordersFilter.status === status.value ? "app-pill--accent" : "bg-surface-alt text-muted"
+                  }`}
+                  onClick={() => handleOrdersFilterChange(status.value)}
+                  disabled={ordersLoading && ordersFilter.status === status.value}
+                >
+                  {status.label}
+                </button>
               ))}
             </div>
-            <div className="w-full md:w-64">
+            <div className="w-full md:w-72">
               <input
                 type="search"
                 placeholder="Search name, phone, item…"
                 value={ordersSearch}
                 onChange={handleOrderSearchChange}
               />
+            </div>
+          </div>
+          <div className="rounded-2xl border border-border bg-surface-alt px-3 py-3">
+            <div className="flex flex-wrap gap-2">
+              {PHONE_ORDER_STATUSES.map((status) => (
+                <span key={status.value} className="app-pill text-xs">
+                  <span className="font-semibold">{orderStatusSummary[status.value] || 0}</span> {status.label}
+                </span>
+              ))}
             </div>
           </div>
           {ordersError && <p className="text-sm text-danger">{ordersError}</p>}
@@ -1034,3 +1126,4 @@ function PhonePage() {
 }
 
 export default withProtectedPage(PhonePage);
+

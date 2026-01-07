@@ -9,12 +9,13 @@ An AI co-pilot for local businesses (restaurants, cafés, salons, barbers, spas)
 - Deployment: Docker/Compose, Sentry, audit/rate limiting, admin APIs; docs in `docs/deployment.md` and `docs/api/public-openapi.md`.
 - Phone agent backend supports config + simulation; telephony hookup and richer frontend UI wiring are next.
 
-## Screenshots (placeholders)
-- Dashboard view (add image path when available)
-- Pricing + Stripe checkout flow (add image path when available)
-- Reviews with AI replies (add image path when available)
-- Social content packs (add image path when available)
-- Phone agent workspace (placeholder UI) (add image path when available)
+## Screenshots
+
+- Landing page — `![Landing](docs/screenshots/landing.png)`
+- Dashboard view — `![Dashboard](docs/screenshots/dashboard.png)`
+- Pricing  — `![Pricing](docs/screenshots/pricing.png)`
+- Social content packs — `![Social](docs/screenshots/social.png)`
+- Phone agent workspace — `![Phone Agent](docs/screenshots/phone.png)`
 
 ## Overview
 - Backend-first SaaS built with FastAPI, SQLAlchemy 2.0, Alembic, and OpenAI (gpt-4o-mini).

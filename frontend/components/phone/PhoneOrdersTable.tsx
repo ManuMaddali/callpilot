@@ -1,5 +1,19 @@
 import type { PhoneOrder, PhoneOrderStatus } from "../../types/phone";
 
+const formatDateParts = (value?: string | null) => {
+  if (!value) {
+    return { date: "", time: "" };
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return { date: value, time: "" };
+  }
+  return {
+    date: date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }),
+    time: date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+  };
+};
+
 type PhoneOrdersTableProps = {
   orders: PhoneOrder[];
   loading?: boolean;
@@ -55,54 +69,59 @@ export default function PhoneOrdersTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted">
           Showing {orders.length} order{orders.length === 1 ? "" : "s"}
         </p>
-        <button type="button" className="text-sm text-accent" onClick={onRefresh} disabled={loading}>
+        <button type="button" className="text-sm text-accent hover:opacity-90" onClick={onRefresh} disabled={loading}>
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="text-xs uppercase text-muted">
-              <th className="py-2 pr-3 font-semibold">Time</th>
-              <th className="py-2 pr-3 font-semibold">Customer</th>
-              <th className="py-2 pr-3 font-semibold">Type</th>
-              <th className="py-2 pr-3 font-semibold">Items</th>
-              <th className="py-2 pr-3 font-semibold">Total</th>
-              <th className="py-2 pr-3 font-semibold">Status</th>
-              <th className="py-2 pl-3 font-semibold text-right">Actions</th>
+            <tr className="text-xs uppercase text-muted tracking-wide">
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Time</th>
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Customer</th>
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Type</th>
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Items</th>
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Total</th>
+              <th className="py-2 pr-3 font-semibold whitespace-nowrap">Status</th>
+              <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading && !orders.length ? (
               <tr>
-                <td colSpan={7} className="py-4 text-center text-muted">
+                <td colSpan={7} className="py-6 text-center text-muted bg-surface-alt">
                   Loading orders…
                 </td>
               </tr>
             ) : !orders.length ? (
               <tr>
-                <td colSpan={7} className="py-4 text-center text-muted">
+                <td colSpan={7} className="py-6 text-center text-muted bg-surface-alt">
                   No phone orders yet today.
                 </td>
               </tr>
             ) : (
               orders.map((order) => (
-                <tr key={order.id} className="border-t border-border">
-                  <td className="py-3 pr-3">
-                    {new Date(order.created_at).toLocaleString(undefined, {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
+                <tr key={order.id} className="border-t border-border align-top hover:bg-surface-alt">
+                  <td className="py-3 pr-3 whitespace-nowrap">
+                    {(() => {
+                      const { date, time } = formatDateParts(order.created_at);
+                      return (
+                        <div className="flex flex-col leading-tight">
+                          <span className="text-xs text-muted">{date || "—"}</span>
+                          <span className="text-sm font-medium text-text">{time || ""}</span>
+                        </div>
+                      );
+                    })()}
                   </td>
-                  <td className="py-3 pr-3">
+                  <td className="py-3 pr-3 whitespace-nowrap">
                     <div className="font-medium text-text">{order.customer_name || "Unknown"}</div>
                     <div className="text-xs text-muted">{order.customer_phone || "—"}</div>
                   </td>
-                  <td className="py-3 pr-3 capitalize">
+                  <td className="py-3 pr-3 capitalize whitespace-nowrap">
                     <span className="font-medium">{order.order_type}</span>
                     {order.delivery_address?.line1 && (
                       <p className="text-xs text-muted">{order.delivery_address.line1}</p>
@@ -139,10 +158,14 @@ export default function PhoneOrdersTable({
                       </p>
                     )}
                   </td>
-                  <td className="py-3 pl-3 text-right">
+                  <td className="py-3 pl-3 text-right whitespace-nowrap">
                     <div className="flex flex-wrap justify-end gap-2">
                       {onSelectOrder && (
-                        <button type="button" className="btn-ghost text-xs" onClick={() => onSelectOrder(order)}>
+                        <button
+                          type="button"
+                          className="btn-ghost text-xs font-semibold hover:text-accent"
+                          onClick={() => onSelectOrder(order)}
+                        >
                           View
                         </button>
                       )}
