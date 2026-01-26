@@ -694,5 +694,3 @@ def _normalize_color(value: str) -> str:
     if len(candidate) <= 12:
         return _COLOR_NAME_MAP.get(candidate, candidate)
     return candidate[:32]
-
-

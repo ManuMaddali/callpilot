@@ -130,5 +130,3 @@ class CampaignGoalsRequest(BaseModel):
 
 class CampaignGoalsResponse(BaseModel):
     goals: List[str] = Field(default_factory=list)
-
-

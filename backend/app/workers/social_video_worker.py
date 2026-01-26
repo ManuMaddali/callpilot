@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import MediaAsset, SocialVideo, SocialVideoIdea, SocialVideoStatus
 from app.services.social_video_renderer import generate_social_video
+from app.utils.logging_setup import init_logging
 
 logger = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS = 8
@@ -115,6 +116,6 @@ def _mark_failed(session: Session, video: SocialVideo, message: str) -> None:
 
 
 if __name__ == "__main__":  # pragma: no cover - manual entry point
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    init_logging()
     main()
 

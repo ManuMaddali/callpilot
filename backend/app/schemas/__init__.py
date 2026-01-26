@@ -362,6 +362,8 @@ class PhoneAgentKnowledge(BaseModel):
 
 class PhoneAgentConfigBase(BaseModel):
     language: str = "en"
+    vertical_type: str = "restaurant"
+    vertical_config_json: Optional[Dict[str, Any]] = None
     voice_style: Optional[str] = "friendly"
     greeting: Optional[str] = None
     closing: Optional[str] = None

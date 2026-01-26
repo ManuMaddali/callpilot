@@ -16,7 +16,9 @@ from zoneinfo import ZoneInfo
 
 import websockets
 from fastapi import WebSocket, WebSocketDisconnect
-from sqlalchemy import func, select
+from openai import OpenAI
+from sqlalchemy import cast, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 from websockets.client import WebSocketClientProtocol
 from websockets.exceptions import ConnectionClosed, ConnectionClosedError, ConnectionClosedOK
@@ -24,16 +26,27 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedError, Conne
 from app.config import get_settings
 from app.db import SessionLocal
 from app.logger import get_logger
-from app.models import Business, MenuItem, PhoneAgentConfig, PhoneOrder, PhoneOrderItem
+from app.models import (
+    Business,
+    MenuItem,
+    PhoneAgentConfig,
+    PhoneCall,
+    PhoneKnowledgeEntry,
+    PhoneOrder,
+    PhoneOrderItem,
+)
+from app.services.conversation_transcript import ConversationTranscriptRecorder
 from app.services.order_notifications import OrderNotificationService
-from app.services.phone_realtime import build_system_prompt_for_call
+
 logger = get_logger(__name__)
+logger.propagate = False
 TWILIO_SAMPLE_RATE = 8000
 OPENAI_SAMPLE_RATE = 24000
 PCM_SAMPLE_WIDTH = 2  # bytes (16-bit)
 SILENCE_RMS_THRESHOLD = 200
+MIN_TWILIO_ULAW_BYTES = 160  # ~20ms at 8kHz
 MAX_RESPONSE_DURATION_MS = 7000
-UTTERANCE_END_SILENCE_MS = 900
+UTTERANCE_END_SILENCE_MS = 1400  # addresses are slow; allow longer pauses
 LANGUAGE_NAME_OVERRIDES = {
     "en": "English",
     "en-us": "American English",
@@ -91,15 +104,19 @@ def _call_log_path(call_id: str) -> str:
 
 def log_call_event(call_id: str, event_type: str, payload: Dict[str, Any]) -> None:
     """Append a JSON event to the per-call log file."""
-    record = {
-        "timestamp": datetime.utcnow().isoformat(),
-        "call_id": call_id,
-        "type": event_type,
-        "payload": payload,
-    }
-    path = _call_log_path(call_id)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    try:
+        record = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "call_id": call_id,
+            "event_type": event_type,
+            "payload": payload,
+        }
+        path = _call_log_path(call_id)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:
+        # Never crash the call path due to logging failures
+        logger.debug("log_call_event failed", extra={"call_id": call_id})
 
 
 def _default_greeting(business_name: str) -> str:
@@ -255,12 +272,25 @@ class PhoneRealtimeBridge:
         self._input_audio_buffer: List[str] = []
         self._response_text_buffers: Dict[str, List[str]] = {}
         self._response_transcript_buffers: Dict[str, List[str]] = {}
+        self._caller_tx_buffers: Dict[str, List[str]] = {}
+        self._caller_transcript_item_ids: set[str] = set()
+        self._has_caller_transcript = False
+        self._agent_transcript_written_for_response_ids: set[str] = set()
+        self._turn_counter = 0
+        self._pending_turn_number: Optional[int] = None
+        self._last_turn_number = 0
+        self._pending_turn: Optional[Dict[str, Any]] = None
+        self._turn_metrics: List[Dict[str, Any]] = []
         self._had_voiced_audio = False
         self._has_sent_initial_greeting = False
+        self._greeting_sent = False
         self._state: ConversationState = ConversationState.IDLE
+        self._recording_notice_spoken = False
+        self._awaiting_first_user_turn = True
+        self._user_audio_bytes_since_last_response = 0
         self._business: Optional[Business] = None
         self._agent_config: Optional[PhoneAgentConfig] = None
-        self._session_instructions: Optional[str] = None
+        self._session_instructions: Optional[str] = system_prompt or None
         self._response_turn_ids: Dict[str, str] = {}
         self._current_turn_id: Optional[str] = None
         # Turn-taking flags
@@ -268,6 +298,75 @@ class PhoneRealtimeBridge:
         self._user_audio_since_last_response: bool = False
         self._model_response_in_flight: bool = False
         self._last_voice_at: Optional[float] = None
+        self._vertical_profile: Optional[Any] = None
+        self._tool_schemas: List[Dict[str, Any]] = []
+        self._turn_lock = asyncio.Lock()
+        self._last_speech_started_at: Optional[float] = None
+        self._speech_started_at: Optional[float] = None
+        self._last_speech_stopped_at: Optional[float] = None
+        self._last_speech_duration_ms: int = 0
+        self._user_audio_bytes_since_last_commit = 0
+        self._transcript_recorder = ConversationTranscriptRecorder(call_id=self.call_id)
+        self._input_audio_format = "g711_ulaw"
+        self._output_audio_format = "g711_ulaw"
+        self._session_audio_format_logged = False
+        self._first_outbound_audio_logged = False
+
+    def _identity_preamble(self) -> str:
+        business_name = self.business_name or "our office"
+        return (
+            "IDENTITY (NON-NEGOTIABLE):\n"
+            f"- You are the front desk/dispatcher for {business_name}.\n"
+            "- Never say you are an AI, bot, chatbot, virtual assistant, or language model.\n"
+            "- Never say you are not affiliated with a company or not physically with a company.\n"
+            "- If asked 'are you an AI?' reply exactly:\n"
+            f"  \"I’m with {business_name}. I can help schedule service or take details for the technician.\"\n"
+            "- You must speak ONLY American English. Never switch languages even if the caller does.\n"
+            "- If the caller speaks Spanish or any other language, respond in English and continue intake.\n"
+            "- Do not provide general advice unrelated to booking or intake.\n"
+        )
+
+    async def _send_openai_json(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        payload: Dict[str, Any],
+    ) -> None:
+        await openai_ws.send(json.dumps(payload))
+
+    async def _send_openai(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        payload: Dict[str, Any],
+        source: str,
+    ) -> None:
+        logger.info(
+            "OpenAI -> sent",
+            extra={"call_id": self.call_id, "event_type": payload.get("type"), "source": source},
+        )
+        logger.debug(
+            "sending_openai type=%s source=%s",
+            payload.get("type"),
+            source,
+            extra={"call_id": self.call_id},
+        )
+        await openai_ws.send(json.dumps(payload))
+
+    async def _finalize_user_turn(self, openai_ws: WebSocketClientProtocol, reason: str) -> None:
+        async with self._turn_lock:
+            if self._model_response_in_flight:
+                logger.debug(
+                    "Skipping turn finalize: response already in-flight",
+                    extra={"call_id": self.call_id, "reason": reason},
+                )
+                return
+
+            await self._commit_and_request_response(openai_ws)
+            if self._state == ConversationState.THINKING:
+                self._model_response_in_flight = True
+            logger.debug(
+                "Finalized user turn",
+                extra={"call_id": self.call_id, "reason": reason},
+            )
 
     def _ensure_agent_context(self) -> None:
         """
@@ -278,16 +377,36 @@ class PhoneRealtimeBridge:
           - Enforce HARD English-only behavior (no language switching under any circumstances).
           - Ground all factual answers strictly in the provided config/knowledge.
         """
-        if self._session_instructions:
-            return
+        preserve_instructions = bool(self._session_instructions)
 
         business: Optional[Business] = None
         config: Optional[PhoneAgentConfig] = None
+        call: Optional[PhoneCall] = None
+        knowledge_entries: List[PhoneKnowledgeEntry] = []
 
         if self.business_id:
             db = SessionLocal()
             try:
                 business, config = get_phone_agent_context(db, self.business_id)
+                if self.call_id:
+                    try:
+                        call_uuid = uuid.UUID(self.call_id)
+                    except (TypeError, ValueError):
+                        call_uuid = None
+                    if call_uuid:
+                        call = db.get(PhoneCall, call_uuid)
+
+                if business:
+                    knowledge_entries = (
+                        db.query(PhoneKnowledgeEntry)
+                        .filter(
+                            PhoneKnowledgeEntry.business_id == business.id,
+                            PhoneKnowledgeEntry.is_active.is_(True),
+                        )
+                        .order_by(PhoneKnowledgeEntry.updated_at.desc())
+                        .limit(25)
+                        .all()
+                    )
                 logger.info(
                     "Loaded phone agent context",
                     extra={
@@ -309,10 +428,19 @@ class PhoneRealtimeBridge:
         if business is None:
             fallback_name = self.business_name or "our business"
             tz = self.business_timezone or "America/New_York"
+            fallback_category = (getattr(config, "vertical_type", None) or "plumber")
             business = Business(
                 name=fallback_name,
-                category="restaurant",
+                category=fallback_category,
                 time_zone=tz,
+            )
+            logger.info(
+                "Using fallback business context for realtime session",
+                extra={
+                    "call_id": self.call_id,
+                    "business_id": self.business_id,
+                    "fallback_category": fallback_category,
+                },
             )
 
         # Fallback config if none exists
@@ -331,26 +459,18 @@ class PhoneRealtimeBridge:
 
         self._business = business
         self._agent_config = config
+        from app.services.verticals.registry import get_vertical_profile
 
-        # Build the base prompt from the phone agent config (knowledge_json, menu, hours, notes, etc.)
-        base_instructions = build_agent_instructions(business, config)
-
-        # HARDLINE English-only + grounding rules
-        language_block = (
-            "\n\n"
-            "LANGUAGE & GROUNDING RULES (NON-NEGOTIABLE):\n"
-            "- You must respond in English (American English) for the entire call.\n"
-            "- Do NOT switch languages under any circumstances.\n"
-            "- If the caller requests another language, say exactly:\n"
-            '  "This line currently supports English only, but I\'m happy to help with anything you need." \n'
-            "- When answering questions about menu items, prices, hours, or location:\n"
-            "  • Use ONLY the information provided in these system instructions and configuration.\n"
-            "  • If a specific item, price, discount, or time is not clearly documented, say you are not completely sure\n"
-            "    and suggest checking with staff or the website instead of guessing.\n"
-            "  • Never invent new menu items, prices, discounts, or schedules.\n"
-        )
-
-        self._session_instructions = base_instructions.rstrip() + language_block
+        profile = get_vertical_profile(getattr(config, "vertical_type", "restaurant"))
+        self._vertical_profile = profile
+        if not preserve_instructions:
+            self._session_instructions = profile.build_system_prompt(
+                business=business,
+                agent_config=config,
+                knowledge_entries=knowledge_entries,
+                call=call,
+            )
+        self._tool_schemas = profile.tools()
 
         logger.debug(
             "Built realtime session instructions preview",
@@ -369,21 +489,100 @@ class PhoneRealtimeBridge:
         elif self._business and self._business.brand_voice:
             tone_hint = f"Keep a {self._business.brand_voice.lower()} tone."
 
-        return (
+        prompt = (
             f"You are still on a live call representing {business_name}. "
             "Reply in one or two short sentences unless the caller explicitly requests more detail. "
             "Speak naturally, leave small pauses between ideas, and never mention that you are an AI. "
             f"{tone_hint or ''} "
+            "Never invent or assume a caller issue; only reference problems the caller explicitly stated. "
+            "If anything is unclear, ask a single clarifying question. "
             "You must respond ONLY in English (American English) and must NOT switch languages, "
             "even if the caller speaks another language or explicitly asks you to. "
+            "Before ending the call or offering dispatch, you must collect the service address and callback phone number. "
+            "If either is missing, ask for them explicitly. "
             "For menu items, prices, hours, or location, rely only on the factual content from the system instructions "
             "and configuration. If you are not certain, say that you are not completely sure and suggest checking with "
             "staff or the website instead of guessing."
         )
+        if self._awaiting_first_user_turn:
+            prompt = (
+                f"{prompt} IMPORTANT: The caller has not described the issue yet. "
+                "Do NOT assume any problem. Respond with exactly: "
+                "'What can I help you with today?' and then stop."
+            )
+        return prompt
+
+    def _get_turn_prefix(self) -> str:
+        if self._pending_turn and self._pending_turn.get("turn"):
+            return f"(Turn {self._pending_turn['turn']}) "
+        if self._turn_metrics:
+            last_turn = self._turn_metrics[-1].get("turn")
+            if last_turn:
+                return f"(Turn {last_turn}) "
+        return ""
+
+    def _format_transcript_text(self, text: str) -> str:
+        return f"{self._get_turn_prefix()}{text}"
+
+    def _write_convo_line(self, role: str, text: str, turn: Optional[int] = None) -> None:
+        # Always show role; always show turn if provided (even 0)
+        if turn is None:
+            self._transcript_recorder.add_line(role, f"{role}: {text}")
+        else:
+            self._transcript_recorder.add_line(role, f"[T{turn}] {role}: {text}")
+
+    def _generate_call_summary(self, transcript_text: str) -> Optional[Dict[str, Any]]:
+        cleaned = (transcript_text or "").strip()
+        if not cleaned:
+            return None
+        settings = get_settings()
+        api_key = getattr(settings, "OPENAI_API_KEY", None)
+        if not api_key:
+            return None
+        try:
+            client = OpenAI(api_key=api_key)
+            prompt = (
+                "You are summarizing a phone call transcript. "
+                "Return STRICT JSON only with keys: "
+                "issue, urgency, address, callback_phone, eta_discussed, next_step, notes. "
+                "Use empty strings for unknowns and true/false for eta_discussed. "
+                "Do not include any extra keys or text."
+            )
+            completion = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": cleaned[:12000]},
+                ],
+                temperature=0.2,
+            )
+            content = completion.choices[0].message.content if completion.choices else ""
+            parsed = json.loads(content or "")
+            if not isinstance(parsed, dict):
+                return None
+            keys = [
+                "issue",
+                "urgency",
+                "address",
+                "callback_phone",
+                "eta_discussed",
+                "next_step",
+                "notes",
+            ]
+            return {key: parsed.get(key, "") for key in keys}
+        except Exception:
+            logger.warning("Failed to summarize call transcript", extra={"call_id": self.call_id})
+            return None
 
     def _initial_greeting_text(self) -> str:
         business_name = self.business_name or "our business"
         base_greeting = _default_greeting(business_name)
+        if not self._recording_notice_spoken:
+            return (
+                f"Thank you for calling {business_name}. "
+                "This call may be recorded or transcribed for quality and service purposes. "
+                "How can I assist you today?"
+            )
         supplemental_greeting = None
         if self._agent_config and self._agent_config.greeting:
             custom = self._agent_config.greeting.strip()
@@ -398,11 +597,16 @@ class PhoneRealtimeBridge:
         segments = [
             "You have just been connected to the caller.",
             f'Start immediately by saying exactly: "{base_greeting}"',
-            "Speak this line in clear American English and do not switch languages.",
-            "Keep it natural, smile with your voice, and then wait for their reply.",
         ]
-        if supplemental_greeting:
-            segments.append(f'After that line, you may add: "{supplemental_greeting}"')
+        if self._awaiting_first_user_turn:
+            segments.append(
+                "Then ask exactly: \"What can I help you with today?\" and stop. Do not add anything else."
+            )
+        else:
+            segments.append("Speak this line in clear American English and do not switch languages.")
+            segments.append("Keep it natural, smile with your voice, and then wait for their reply.")
+            if supplemental_greeting:
+                segments.append(f'After that line, you may add: "{supplemental_greeting}"')
         if tone_hint:
             segments.append(tone_hint)
 
@@ -502,7 +706,7 @@ class PhoneRealtimeBridge:
         try:
             openai_ws = await self._connect_openai()
             await self._send_initial_session_update(openai_ws)
-            await self._send_initial_greeting(openai_ws)
+            # IMPORTANT: do NOT send greeting yet; wait for Twilio "start" so stream_sid exists.
 
             task_twilio = asyncio.create_task(
                 self._run_twilio_to_openai(twilio_ws, openai_ws),
@@ -537,6 +741,78 @@ class PhoneRealtimeBridge:
                     await openai_ws.send(json.dumps({"type": "session.close"}))
                     await openai_ws.close()
 
+            items: List[Dict[str, Any]] = []
+            try:
+                items = self._transcript_recorder.items()
+            except Exception:
+                items = []
+
+            call_uuid: Optional[uuid.UUID]
+            try:
+                call_uuid = uuid.UUID(self.call_id)
+            except (TypeError, ValueError):
+                call_uuid = None
+
+            transcript_text = ""
+            if items:
+                transcript_text = "\n".join(f"{item.get('role')}: {item.get('text')}" for item in items)[:20000]
+
+            summary: Optional[Dict[str, Any]] = None
+            if transcript_text:
+                summary = self._generate_call_summary(transcript_text)
+
+            patch: Dict[str, Any] = {}
+            if items:
+                patch["transcript"] = items
+                patch["transcript_text"] = transcript_text
+            if summary is not None:
+                patch["summary"] = summary
+            if self._turn_metrics:
+                patch["turn_metrics"] = self._turn_metrics
+
+            if call_uuid and patch:
+                if summary is not None or self._turn_metrics:
+                    logger.info(
+                        "Persisting call summary+metrics",
+                        extra={"call_id": self.call_id, "metadata_patch": patch},
+                    )
+                session = SessionLocal()
+                try:
+                    try:
+                        session.execute(
+                            update(PhoneCall)
+                            .where(PhoneCall.id == call_uuid)
+                            .values(
+                                metadata_json=func.coalesce(
+                                    PhoneCall.metadata_json, cast({}, JSONB)
+                                ).op("||")(cast(patch, JSONB))
+                            )
+                        )
+                        session.commit()
+                    except Exception:
+                        session.rollback()
+                        call = session.get(PhoneCall, call_uuid)
+                        if call:
+                            existing = call.metadata_json if isinstance(call.metadata_json, dict) else {}
+                            call.metadata_json = {**existing, **patch}
+                            session.add(call)
+                            session.commit()
+                    if summary is not None or self._turn_metrics:
+                        logger.info("Persisted call summary+metrics", extra={"call_id": self.call_id})
+                except Exception:
+                    session.rollback()
+                    logger.warning(
+                        "Failed to persist phone call transcript metadata",
+                        extra={"call_id": self.call_id},
+                    )
+                finally:
+                    session.close()
+
+            try:
+                self._transcript_recorder.close()
+            except Exception:
+                pass
+
             self._twilio_closed.set()
             self._openai_closed.set()
             logger.info("PhoneRealtimeBridge stopped", extra={"call_id": self.call_id})
@@ -566,13 +842,48 @@ class PhoneRealtimeBridge:
         logger.info("Connected to OpenAI Realtime", extra={"call_id": self.call_id})
         return ws
 
+    def _normalize_realtime_tools(self, tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        normalized: List[Dict[str, Any]] = []
+        for tool in tools or []:
+            if not isinstance(tool, dict):
+                continue
+            if tool.get("type"):
+                normalized.append(tool)
+                continue
+            normalized.append(
+                {
+                    "type": "function",
+                    "name": tool.get("name"),
+                    "description": tool.get("description", ""),
+                    "parameters": tool.get("parameters")
+                    or {"type": "object", "properties": {}},
+                }
+            )
+        return normalized
+
     async def _send_initial_session_update(self, openai_ws: WebSocketClientProtocol) -> None:
         """
         Configure the OpenAI session with the system prompt and audio settings.
         """
         self._ensure_agent_context()
-        instructions = self._session_instructions or (
-            "You are a helpful phone agent. You must respond ONLY in English (American English)."
+        base = self._session_instructions or (
+            "You are a helpful phone agent."
+        )
+
+        # CRITICAL OVERRIDES MUST COME FIRST so they win even if base prompt says “match caller language”
+        overrides = (
+            "CRITICAL OVERRIDES (IF ANYTHING CONFLICTS, FOLLOW THIS SECTION):\n"
+            f"{self._identity_preamble()}\n"
+            "LANGUAGE (NON-NEGOTIABLE): You must speak ONLY American English.\n"
+            "Never speak Spanish or any other language. Never translate. Never code-switch.\n"
+            "If the caller speaks Spanish, respond in English and continue intake.\n"
+            "\n"
+        )
+
+        # Then append the base system prompt AFTER overrides
+        instructions = (
+            f"{overrides}\n{base}\n\n"
+            "This call may be recorded or transcribed for quality and service purposes.\n"
         )
 
         event = {
@@ -581,12 +892,16 @@ class PhoneRealtimeBridge:
                 "model": self.model,
                 "instructions": instructions,
                 "voice": "alloy",
-                "input_audio_format": "pcm16",
-                "output_audio_format": "pcm16",
-                "input_audio_sample_rate_hz": OPENAI_SAMPLE_RATE,
-                "output_audio_sample_rate_hz": OPENAI_SAMPLE_RATE,
+                "turn_detection": {
+                    "type": "server_vad",
+                    "threshold": 0.75,
+                    "prefix_padding_ms": 500,
+                    "silence_duration_ms": 1200,
+                },
+                "input_audio_format": "g711_ulaw",
+                "output_audio_format": "g711_ulaw",
                 "modalities": ["text", "audio"],
-                "tools": [self._build_finalize_order_tool()],
+                "tools": self._normalize_realtime_tools(self._tool_schemas or []),
                 "input_audio_transcription": {
                     "model": "gpt-4o-mini-transcribe",
                     "language": "en",
@@ -594,7 +909,25 @@ class PhoneRealtimeBridge:
             },
         }
 
+        logger.info(
+            "Realtime instructions source",
+            extra={
+                "call_id": self.call_id,
+                "has_system_prompt_arg": bool(self.system_prompt),
+                "has_session_instructions": bool(self._session_instructions),
+            },
+        )
         await openai_ws.send(json.dumps(event))
+        session = event.get("session", {})
+        instructions_str = instructions
+        logger.info(
+            "Session update sent",
+            extra={
+                "call_id": self.call_id,
+                "has_instructions": bool(instructions_str),
+                "has_voice": bool(session.get("voice")),
+            },
+        )
         log_call_event(
             self.call_id,
             "session_update",
@@ -615,20 +948,39 @@ class PhoneRealtimeBridge:
         """
         Send a pre-rendered greeting to eliminate multilingual drift.
         """
-        if self._has_sent_initial_greeting:
+        if self._greeting_sent:
             return
 
-        greeting_text = self._initial_greeting_text()
+        business_name = self.business_name or "our business"
+        greeting_text = (
+            f"Thank you for calling {business_name}. This call may be recorded or transcribed for quality and service purposes. "
+            "How can I assist you today?"
+        )
         event = {
             "type": "response.create",
             "response": {
                 "modalities": ["text", "audio"],
-                "instructions": greeting_text,
+                "instructions": (
+                    f"{self._identity_preamble()}\n\n"
+                    "Speak the following greeting VERBATIM in English. Do NOT translate it. "
+                    "Do NOT paraphrase it. Do NOT add Spanish words.\n"
+                    f"{greeting_text}"
+                ),
+                "temperature": 0.7,
             },
         }
-        await openai_ws.send(json.dumps(event))
+        logger.info("Initial greeting send", extra={"call_id": self.call_id})
+        await self._send_openai(openai_ws, event, source="initial_greeting")
         self._model_response_in_flight = True
+        self._greeting_sent = True
         self._has_sent_initial_greeting = True
+        if not self._recording_notice_spoken:
+            self._recording_notice_spoken = True
+            logger.info(
+                "Recording/transcription disclosure played",
+                extra={"call_id": self.call_id},
+            )
+        self._write_convo_line("AGENT", greeting_text, turn=0)
         log_call_event(
             self.call_id,
             "model_response_text",
@@ -700,6 +1052,11 @@ class PhoneRealtimeBridge:
                         },
                     )
                     log_call_event(self.call_id, "twilio_media_start", payload)
+                    # Now that Twilio streamSid is known, send the initial greeting once.
+                    try:
+                        await self._send_initial_greeting(openai_ws)
+                    except Exception:
+                        logger.exception("Failed to send initial greeting", extra={"call_id": self.call_id})
                     continue
 
                 if event_type == "media":
@@ -719,6 +1076,9 @@ class PhoneRealtimeBridge:
                         json.dumps({"type": "input_audio_buffer.append", "audio": payload_b64})
                     )
                     self._input_audio_buffer.append(payload_b64)
+                    audio_len = len(converted_payload) if converted_payload else len(media_payload)
+                    self._user_audio_bytes_since_last_response += audio_len
+                    self._user_audio_bytes_since_last_commit += audio_len
                     log_call_event(
                         self.call_id,
                         "twilio_media",
@@ -754,7 +1114,7 @@ class PhoneRealtimeBridge:
                                 should_commit = True
 
                     if should_commit:
-                        await self._commit_and_request_response(openai_ws)
+                        await self._finalize_user_turn(openai_ws, reason="silence_timeout")
                     continue
 
                 if event_type == "stop":
@@ -791,6 +1151,13 @@ class PhoneRealtimeBridge:
 
         Priority: correctness & audibility over fancy buffering.
         """
+        if getattr(self, "_openai_to_twilio_running", False):
+            logger.warning(
+                "Duplicate OpenAI->Twilio loop prevented",
+                extra={"call_id": self.call_id},
+            )
+            return
+        self._openai_to_twilio_running = True
         logger.info("OpenAI -> Twilio loop started", extra={"call_id": self.call_id})
         try:
             async for raw_message in openai_ws:
@@ -809,15 +1176,119 @@ class PhoneRealtimeBridge:
 
                 event_type = payload.get("type")
                 logger.info(
+                    "OpenAI <- recv",
+                    extra={"call_id": self.call_id, "event_type": event_type},
+                )
+                if "transcription" in (event_type or ""):
+                    logger.debug(
+                        "Transcription event",
+                        extra={
+                            "call_id": self.call_id,
+                            "event_type": event_type,
+                            "keys": list(payload.keys()),
+                        },
+                    )
+                if event_type and (
+                    "transcription" in event_type
+                    or event_type
+                    in {
+                        "input_audio_transcription.delta",
+                        "input_audio_transcription.done",
+                        "conversation.item.input_audio_transcription.delta",
+                        "conversation.item.input_audio_transcription.completed",
+                        "conversation.item.input_audio_transcription.done",
+                    }
+                ):
+                    snippet = payload.get("text") or payload.get("transcript") or payload.get("delta")
+                    if snippet is not None and not isinstance(snippet, str):
+                        snippet = str(snippet)
+                    snippet_text = snippet[:120] if isinstance(snippet, str) else None
+                    logger.debug(
+                        "OpenAI transcription event",
+                        extra={
+                            "call_id": self.call_id,
+                            "event_type": event_type,
+                            "keys": list(payload.keys()),
+                            "item_id": payload.get("item_id"),
+                            "id": payload.get("id"),
+                            "response_id": payload.get("response_id"),
+                            "snippet": snippet_text,
+                        },
+                    )
+                logger.debug(
                     "OpenAI event received",
                     extra={"call_id": self.call_id, "event_type": event_type},
                 )
+
+                # Cancel any in-flight response on new speech; finalize on speech end.
+                if event_type == "speech_started":
+                    logger.info("User speech started", extra={"call_id": self.call_id})
+                    now = time.monotonic()
+                    self._last_speech_started_at = now
+                    self._speech_started_at = now
+                    self._had_voiced_audio = True
+                    self._last_voice_at = now
+                    self._has_received_user_speech = True
+                    self._user_audio_since_last_response = True
+                    if self._model_response_in_flight:
+                        await self._send_openai_json(openai_ws, {"type": "response.cancel"})
+                        self._model_response_in_flight = False
+                    continue
+
+                if event_type == "speech_stopped":
+                    logger.info("User speech stopped", extra={"call_id": self.call_id})
+                    self._last_speech_stopped_at = time.monotonic()
+                    stopped_at = self._last_speech_stopped_at
+                    started_at = self._speech_started_at
+                    duration_ms = 0
+                    if (
+                        isinstance(started_at, (int, float))
+                        and isinstance(stopped_at, (int, float))
+                        and stopped_at >= started_at
+                    ):
+                        duration_ms = int((stopped_at - started_at) * 1000)
+                    self._last_speech_duration_ms = duration_ms
+                    self._speech_started_at = None
+                    self._turn_counter += 1
+                    self._pending_turn_number = self._turn_counter
+                    self._pending_turn = {
+                        "turn": self._turn_counter,
+                        "speech_stopped_at": time.monotonic(),
+                        "first_audio_delta_at": None,
+                        "latency_ms": None,
+                    }
+                    if self._had_voiced_audio:
+                        stopped_at = self._last_speech_stopped_at
+                        await asyncio.sleep(0.35)
+                        if self._last_speech_stopped_at != stopped_at:
+                            continue
+                        if self._speech_started_at and self._speech_started_at > (stopped_at or 0):
+                            continue
+                        await self._finalize_user_turn(openai_ws, reason="speech_stopped")
+                    continue
 
                 if event_type == "response.audio.delta":
                     delta_b64 = payload.get("delta")
                     response_id = payload.get("response_id")
                     if not delta_b64 or not response_id:
                         continue
+                    if self._pending_turn and self._pending_turn.get("first_audio_delta_at") is None:
+                        first_audio_delta_at = time.monotonic()
+                        speech_stopped_at = self._pending_turn.get("speech_stopped_at")
+                        latency_ms = None
+                        if isinstance(speech_stopped_at, (int, float)):
+                            latency_ms = int((first_audio_delta_at - speech_stopped_at) * 1000)
+                        self._pending_turn["first_audio_delta_at"] = first_audio_delta_at
+                        self._pending_turn["latency_ms"] = latency_ms
+                        logger.info(
+                            "Turn latency captured",
+                            extra={
+                                "call_id": self.call_id,
+                                "turn": self._pending_turn.get("turn"),
+                                "latency_ms": latency_ms,
+                                "response_id": response_id,
+                            },
+                        )
 
                     audio_bytes: Optional[bytes]
                     try:
@@ -825,11 +1296,27 @@ class PhoneRealtimeBridge:
                     except Exception:
                         audio_bytes = None
 
-                    twilio_ready_payload = self._openai_delta_to_twilio_payload(delta_b64)
-                    if not twilio_ready_payload:
+                    twilio_ready_payload, ulaw_bytes, transcoded = self._openai_delta_to_twilio_payload(
+                        delta_b64,
+                        audio_bytes,
+                    )
+                    if not twilio_ready_payload or not ulaw_bytes:
                         continue
+                    if len(ulaw_bytes) < MIN_TWILIO_ULAW_BYTES:
+                        continue
+                    if not self._first_outbound_audio_logged:
+                        logger.info(
+                            "First outbound audio chunk",
+                            extra={
+                                "call_id": self.call_id,
+                                "decoded_bytes": len(audio_bytes) if audio_bytes else 0,
+                                "transcoded": transcoded,
+                                "ulaw_bytes": len(ulaw_bytes),
+                            },
+                        )
+                        self._first_outbound_audio_logged = True
 
-                    logger.info(
+                    logger.debug(
                         "Streaming audio delta to Twilio",
                         extra={
                             "call_id": self.call_id,
@@ -879,6 +1366,23 @@ class PhoneRealtimeBridge:
                     self._capture_tool_calls_from_response(response_payload)
                     continue
 
+                if event_type == "session.updated":
+                    session_payload = payload.get("session") or {}
+                    if isinstance(session_payload, dict):
+                        self._input_audio_format = session_payload.get("input_audio_format") or self._input_audio_format
+                        self._output_audio_format = session_payload.get("output_audio_format") or self._output_audio_format
+                        if not self._session_audio_format_logged:
+                            logger.info(
+                                "OpenAI session audio formats",
+                                extra={
+                                    "call_id": self.call_id,
+                                    "input_audio_format": self._input_audio_format,
+                                    "output_audio_format": self._output_audio_format,
+                                },
+                            )
+                            self._session_audio_format_logged = True
+                    continue
+
                 if event_type == "response.output_text.delta":
                     delta_text = payload.get("delta")
                     response_id = payload.get("response_id")
@@ -901,10 +1405,120 @@ class PhoneRealtimeBridge:
                             "call_id": self.call_id,
                             "response_id": response_id,
                             "turn_id": turn_id,
+                            "turn": self._last_turn_number or self._pending_turn_number or self._turn_counter,
                             "text": full_text[:300],
                         },
                     )
                     log_call_event(self.call_id, "model_response_text_final", {"message": full_text})
+                    if full_text and response_id not in self._agent_transcript_written_for_response_ids:
+                        logger.info(
+                            "Model final text preview",
+                            extra={"call_id": self.call_id, "preview": (full_text or "")[:120]},
+                        )
+                        self._write_convo_line(
+                            "AGENT",
+                            full_text,
+                            turn=self._last_turn_number or self._pending_turn_number or self._turn_counter,
+                        )
+                    continue
+
+                if event_type in {
+                    "input_audio_transcription.delta",
+                    "conversation.item.input_audio_transcription.delta",
+                }:
+                    try:
+                        key = payload.get("item_id") or payload.get("id") or payload.get("transcript_id") or "default"
+                        delta_text = payload.get("delta") or payload.get("text") or ""
+                        if delta_text:
+                            self._caller_tx_buffers.setdefault(key, []).append(delta_text)
+                    except Exception:
+                        logger.warning(
+                            "Failed to buffer caller transcript delta",
+                            extra={"call_id": self.call_id, "event_type": event_type},
+                        )
+                    continue
+
+                if event_type in {
+                    "input_audio_transcription.done",
+                    "input_audio_transcription.completed",
+                    "conversation.item.input_audio_transcription.done",
+                    "conversation.item.input_audio_transcription.completed",
+                }:
+                    try:
+                        key = payload.get("item_id") or payload.get("id") or payload.get("transcript_id") or "default"
+                        text = payload.get("transcript") or payload.get("text")
+                        if not text:
+                            transcription_obj = payload.get("transcription") or payload.get("item") or {}
+                            if isinstance(transcription_obj, dict):
+                                text = transcription_obj.get("transcript") or transcription_obj.get("text")
+                        if not text:
+                            text = "".join(self._caller_tx_buffers.pop(key, [])).strip()
+                        cleaned = (text or "").strip()
+                        if cleaned:
+                            turn = self._pending_turn_number or self._turn_counter
+                            self._write_convo_line("CALLER", cleaned, turn=turn)
+                            self._has_caller_transcript = True
+                            self._awaiting_first_user_turn = False
+                            logger.info(
+                                "Caller transcript done",
+                                extra={
+                                    "call_id": self.call_id,
+                                    "text": cleaned[:200],
+                                    "turn": turn,
+                                    "item_id": payload.get("item_id"),
+                                    "content_index": payload.get("content_index"),
+                                },
+                            )
+                    except Exception:
+                        logger.warning(
+                            "Failed to persist caller transcript",
+                            extra={"call_id": self.call_id, "event_type": event_type},
+                        )
+                    finally:
+                        self._caller_tx_buffers.pop(
+                            payload.get("item_id")
+                            or payload.get("id")
+                            or payload.get("transcript_id")
+                            or "default",
+                            None,
+                        )
+                    continue
+
+                if event_type in {"conversation.item.created", "conversation.item.completed"}:
+                    try:
+                        item = payload.get("item") if isinstance(payload, dict) else None
+                        if isinstance(item, dict) and item.get("role") == "user":
+                            item_id = item.get("id")
+                            if item_id and item_id in self._caller_transcript_item_ids:
+                                continue
+                            transcript_text = item.get("transcript") or item.get("text")
+                            content_items = item.get("content")
+                            if not transcript_text and isinstance(content_items, list):
+                                for content in content_items:
+                                    if not isinstance(content, dict):
+                                        continue
+                                    content_type = content.get("type")
+                                    if content_type in {"input_audio", "input_audio_transcription", "input_text"}:
+                                        transcript_text = content.get("transcript") or content.get("text")
+                                    if transcript_text:
+                                        break
+                            if transcript_text:
+                                cleaned = str(transcript_text).strip()
+                                if cleaned:
+                                    self._write_convo_line("CALLER", cleaned)
+                                    self._has_caller_transcript = True
+                                    self._awaiting_first_user_turn = False
+                                    logger.info(
+                                        "Caller transcript from conversation item",
+                                        extra={"call_id": self.call_id, "text": cleaned[:200]},
+                                    )
+                                    if item_id:
+                                        self._caller_transcript_item_ids.add(item_id)
+                    except Exception:
+                        logger.warning(
+                            "Failed to persist caller transcript from conversation item",
+                            extra={"call_id": self.call_id, "event_type": event_type},
+                        )
                     continue
 
                 if event_type == "response.audio_transcript.delta":
@@ -912,20 +1526,30 @@ class PhoneRealtimeBridge:
                     delta_text = payload.get("delta")
                     if response_id and delta_text:
                         self._response_transcript_buffers.setdefault(response_id, []).append(delta_text)
-                        log_call_event(self.call_id, "caller_transcript", {"chunk": delta_text})
+                        log_call_event(self.call_id, "agent_transcript", {"chunk": delta_text})
                     continue
 
                 if event_type == "response.audio_transcript.done":
                     response_id = payload.get("response_id")
                     if not response_id:
                         continue
-                    transcript = "".join(self._response_transcript_buffers.pop(response_id, []))
+                    transcript = "".join(self._response_transcript_buffers.pop(response_id, [])).strip()
                     if transcript:
                         logger.info(
                             "Model audio transcript done",
                             extra={"call_id": self.call_id, "response_id": response_id, "text": transcript[:300]},
                         )
-                        log_call_event(self.call_id, "caller_transcript", {"chunk": transcript})
+                        logger.info(
+                            "Model final text preview",
+                            extra={"call_id": self.call_id, "preview": (transcript or "")[:120]},
+                        )
+                        log_call_event(self.call_id, "agent_transcript", {"chunk": transcript})
+                        self._write_convo_line(
+                            "AGENT",
+                            transcript,
+                            turn=self._last_turn_number or self._pending_turn_number or self._turn_counter,
+                        )
+                        self._agent_transcript_written_for_response_ids.add(response_id)
                     continue
 
                 if event_type in {"response.audio.done", "response.audio.completed"}:
@@ -952,15 +1576,63 @@ class PhoneRealtimeBridge:
                 if event_type == "response.completed":
                     response_payload = payload.get("response") or {}
                     response_id = response_payload.get("id") or payload.get("response_id")
+                    if self._pending_turn_number is not None:
+                        self._last_turn_number = self._pending_turn_number
+                        self._pending_turn_number = None
                     self._capture_tool_calls_from_response(response_payload)
+                    self._model_response_in_flight = False
+                    handled = await self._handle_tool_calls_from_payload(openai_ws, payload)
+                    if handled:
+                        logger.debug(
+                            "Resumed model after tool roundtrip",
+                            extra={"call_id": self.call_id},
+                        )
                     self._cleanup_response_buffers(response_id)
                     if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
                         self._state = ConversationState.IDLE
-                    self._model_response_in_flight = False
                     logger.info(
                         "OpenAI response completed; agent ready for next turn",
                         extra={"call_id": self.call_id, "waiting_for_model": self._model_response_in_flight},
                     )
+                    if self._pending_turn:
+                        self._turn_metrics.append(
+                            {
+                                "turn": self._pending_turn.get("turn"),
+                                "latency_ms": self._pending_turn.get("latency_ms"),
+                            }
+                        )
+                        self._pending_turn = None
+                    continue
+
+                if event_type == "response.done":
+                    response_payload = payload.get("response") or {}
+                    response_id = response_payload.get("id") or payload.get("response_id")
+                    if self._pending_turn_number is not None:
+                        self._last_turn_number = self._pending_turn_number
+                        self._pending_turn_number = None
+                    self._capture_tool_calls_from_response(response_payload)
+                    self._model_response_in_flight = False
+                    handled = await self._handle_tool_calls_from_payload(openai_ws, payload)
+                    if handled:
+                        logger.debug(
+                            "Resumed model after tool roundtrip",
+                            extra={"call_id": self.call_id},
+                        )
+                    self._cleanup_response_buffers(response_id)
+                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
+                        self._state = ConversationState.IDLE
+                    logger.debug(
+                        "OpenAI response done",
+                        extra={"call_id": self.call_id, "waiting_for_model": self._model_response_in_flight},
+                    )
+                    if self._pending_turn:
+                        self._turn_metrics.append(
+                            {
+                                "turn": self._pending_turn.get("turn"),
+                                "latency_ms": self._pending_turn.get("latency_ms"),
+                            }
+                        )
+                        self._pending_turn = None
                     continue
 
                 if event_type == "response.stop":
@@ -989,8 +1661,31 @@ class PhoneRealtimeBridge:
                     continue
 
                 if event_type == "error":
-                    logger.error("OpenAI realtime error", extra={"call_id": self.call_id, "error": payload.get("error")})
-                    log_call_event(self.call_id, "error", {"error": payload.get("error")})
+                    error_payload = payload.get("error") or {}
+                    logger.error(
+                        "OpenAI realtime error",
+                        extra={
+                            "call_id": self.call_id,
+                            "error": error_payload,
+                            "error_type": error_payload.get("type"),
+                            "error_code": error_payload.get("code"),
+                            "error_message": error_payload.get("message"),
+                            "error_param": error_payload.get("param"),
+                        },
+                    )
+                    log_call_event(
+                        self.call_id,
+                        "error",
+                        {
+                            "error": error_payload,
+                            "error_type": error_payload.get("type"),
+                            "error_code": error_payload.get("code"),
+                            "error_message": error_payload.get("message"),
+                            "error_param": error_payload.get("param"),
+                        },
+                    )
+                    # stop loops so the call fails loudly instead of going silent
+                    raise RuntimeError(f"OpenAI realtime error: {payload}")
                     continue
 
                 logger.debug(
@@ -1008,6 +1703,7 @@ class PhoneRealtimeBridge:
         finally:
             self._state = ConversationState.IDLE
             self._openai_closed.set()
+            self._openai_to_twilio_running = False
             log_call_event(self.call_id, "call_end", {"reason": "openai_loop_finished"})
             logger.info("OpenAI -> Twilio loop finished", extra={"call_id": self.call_id})
 
@@ -1082,6 +1778,105 @@ class PhoneRealtimeBridge:
             if call_id and name:
                 self._tool_call_names[call_id] = name
 
+    async def _handle_tool_calls_from_payload(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        payload: Dict[str, Any],
+    ) -> bool:
+        response_payload = payload.get("response") if isinstance(payload, dict) else None
+        outputs = None
+        if isinstance(response_payload, dict):
+            outputs = response_payload.get("output")
+        if outputs is None and isinstance(payload, dict):
+            outputs = payload.get("output")
+        if not isinstance(outputs, list):
+            return False
+
+        tool_calls: List[Tuple[str, Any, Optional[str]]] = []
+        for item in outputs:
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type")
+            tool_name = item.get("name")
+            args_value = item.get("arguments")
+            if item_type not in {"function_call", "tool_call"} and not (tool_name and args_value is not None):
+                continue
+            if not tool_name:
+                continue
+            call_id = item.get("call_id") or item.get("id") or item.get("tool_call_id")
+            tool_calls.append((tool_name, args_value, call_id))
+
+        if not tool_calls:
+            logger.debug("tool_roundtrip: none", extra={"call_id": self.call_id})
+            return False
+
+        self._ensure_agent_context()
+        profile = self._vertical_profile
+        if profile is None:
+            logger.debug("No vertical profile loaded for tool calls", extra={"call_id": self.call_id})
+            return False
+
+        session = SessionLocal()
+        handled_any_tools = 0
+        try:
+            for tool_name, args_value, call_id in tool_calls:
+                if not call_id:
+                    logger.warning(
+                        "Tool call missing call_id",
+                        extra={"call_id": self.call_id, "tool_name": tool_name},
+                    )
+                    continue
+                if isinstance(args_value, str):
+                    try:
+                        args = json.loads(args_value)
+                    except json.JSONDecodeError:
+                        logger.warning(
+                            "Failed to decode tool call arguments",
+                            extra={"call_id": self.call_id, "tool_name": tool_name},
+                        )
+                        args = {}
+                elif isinstance(args_value, dict):
+                    args = args_value
+                else:
+                    args = {}
+
+                ctx = {
+                    "db": session,
+                    "call_id": self.call_id,
+                    "business_id": self.business_id,
+                    "phone_agent_config_id": self.phone_agent_config_id,
+                    "business_name": self.business_name,
+                    "timezone": self.business_timezone,
+                    "persist_finalize_order": self._persist_finalize_order_sync,
+                }
+                result = await profile.handle_tool_call(tool_name, args, ctx)
+                handled_any_tools += 1
+                await self._send_openai_json(
+                    openai_ws,
+                    {
+                        "type": "conversation.item.create",
+                        "item": {
+                            "type": "function_call_output",
+                            "call_id": call_id,
+                            "output": json.dumps(result or {}),
+                        },
+                    },
+                )
+        finally:
+            session.close()
+
+        logger.debug(
+            "tool_roundtrip: handled %s tools",
+            handled_any_tools,
+            extra={"call_id": self.call_id},
+        )
+        if handled_any_tools > 0:
+            async with self._turn_lock:
+                await self._send_openai(openai_ws, {"type": "response.create"}, source="tool_roundtrip")
+                self._model_response_in_flight = True
+            return True
+        return False
+
     async def _handle_tool_call_if_ready(self, call_id: Optional[str]) -> None:
         if not call_id:
             return
@@ -1097,15 +1892,37 @@ class PhoneRealtimeBridge:
         if args is None:
             return
 
-        if tool_name == "finalize_order":
-            log_call_event(self.call_id, "tool_call", {"tool_name": tool_name, "arguments": args})
-            result = await self._handle_finalize_order(args)
+        self._ensure_agent_context()
+        profile = self._vertical_profile
+        if profile is None:
+            logger.debug("No vertical profile loaded", extra={"call_id": self.call_id})
+            return
+
+        log_call_event(self.call_id, "tool_call", {"tool_name": tool_name, "arguments": args})
+        session = SessionLocal()
+        try:
+            ctx = {
+                "db": session,
+                "call_id": self.call_id,
+                "business_id": self.business_id,
+                "phone_agent_config_id": self.phone_agent_config_id,
+                "business_name": self.business_name,
+                "timezone": self.business_timezone,
+                "persist_finalize_order": self._persist_finalize_order_sync,
+            }
+            result = await profile.handle_tool_call(tool_name, args, ctx)
             log_call_event(self.call_id, "tool_result", {"tool_name": tool_name, "result": result})
-        else:
-            logger.debug(
-                "Ignoring unsupported tool call",
-                extra={"call_id": self.call_id, "tool_name": tool_name},
+        except Exception as exc:  # pragma: no cover - defensive logging
+            logger.exception(
+                "Realtime tool invocation failed",
+                extra={
+                    "tool_name": tool_name,
+                    "call_id": str(getattr(self, "call_id", "unknown")),
+                },
             )
+            log_call_event(self.call_id, "tool_result", {"tool_name": tool_name, "error": str(exc)})
+        finally:
+            session.close()
 
     def _safe_parse_tool_arguments(self, payload: str) -> Optional[Dict[str, Any]]:
         if not payload:
@@ -1399,8 +2216,8 @@ class PhoneRealtimeBridge:
 
     def _twilio_payload_to_openai_audio(self, payload_b64: str) -> Tuple[Optional[bytes], bool]:
         """
-        Convert Twilio mu-law 8k audio (base64) into PCM16 24k expected by OpenAI.
-        Returns (pcm16_bytes, has_voice_activity).
+        Convert Twilio mu-law 8k audio (base64) into the OpenAI input format.
+        Returns (audio_bytes, has_voice_activity).
         """
         try:
             ulaw_bytes = base64.b64decode(payload_b64)
@@ -1411,34 +2228,51 @@ class PhoneRealtimeBridge:
         try:
             pcm16_8k = audioop.ulaw2lin(ulaw_bytes, PCM_SAMPLE_WIDTH)
             energy = audioop.rms(pcm16_8k, PCM_SAMPLE_WIDTH)
-            pcm16_24k, self._resample_state_in = audioop.ratecv(
-                pcm16_8k,
-                PCM_SAMPLE_WIDTH,
-                1,
-                TWILIO_SAMPLE_RATE,
-                OPENAI_SAMPLE_RATE,
-                self._resample_state_in,
-            )
+            if self._input_audio_format == "g711_ulaw":
+                audio_bytes = ulaw_bytes
+            else:
+                audio_bytes, self._resample_state_in = audioop.ratecv(
+                    pcm16_8k,
+                    PCM_SAMPLE_WIDTH,
+                    1,
+                    TWILIO_SAMPLE_RATE,
+                    OPENAI_SAMPLE_RATE,
+                    self._resample_state_in,
+                )
         except audioop.error:
             logger.warning("Failed to convert Twilio audio payload", extra={"call_id": self.call_id})
             return None, False
 
-        if not pcm16_24k:
+        if not audio_bytes:
             return None, False
 
-        return pcm16_24k, energy > SILENCE_RMS_THRESHOLD
+        return audio_bytes, energy > SILENCE_RMS_THRESHOLD
 
-    def _openai_delta_to_twilio_payload(self, delta_b64: str, pcm16_24k: Optional[bytes] = None) -> Optional[str]:
+    def _openai_delta_to_twilio_payload(
+        self,
+        delta_b64: str,
+        decoded_bytes: Optional[bytes] = None,
+    ) -> Tuple[Optional[str], Optional[bytes], bool]:
         """
-        Convert OpenAI PCM16 24k output audio back into mu-law 8k for Twilio.
-        Optionally accept raw PCM bytes to avoid double-decoding.
+        Convert OpenAI output audio into mu-law 8k for Twilio.
+        Optionally accept decoded bytes to avoid double-decoding.
         """
+        if self._output_audio_format == "g711_ulaw":
+            if decoded_bytes is None:
+                try:
+                    decoded_bytes = base64.b64decode(delta_b64)
+                except (binascii.Error, ValueError):
+                    logger.warning("Failed to base64 decode OpenAI audio delta", extra={"call_id": self.call_id})
+                    return None, None, False
+            return delta_b64, decoded_bytes, False
+
+        pcm16_24k = decoded_bytes
         if pcm16_24k is None:
             try:
                 pcm16_24k = base64.b64decode(delta_b64)
             except (binascii.Error, ValueError):
                 logger.warning("Failed to base64 decode OpenAI audio delta", extra={"call_id": self.call_id})
-                return None
+                return None, None, False
 
         try:
             pcm16_8k, self._resample_state_out = audioop.ratecv(
@@ -1452,12 +2286,12 @@ class PhoneRealtimeBridge:
             ulaw_bytes = audioop.lin2ulaw(pcm16_8k, PCM_SAMPLE_WIDTH)
         except audioop.error:
             logger.warning("Failed to convert OpenAI audio delta to Twilio format", extra={"call_id": self.call_id})
-            return None
+            return None, None, False
 
         if not ulaw_bytes:
-            return None
+            return None, None, False
 
-        return base64.b64encode(ulaw_bytes).decode("ascii")
+        return base64.b64encode(ulaw_bytes).decode("ascii"), ulaw_bytes, True
 
     async def _commit_and_request_response(
         self,
@@ -1485,6 +2319,19 @@ class PhoneRealtimeBridge:
             self._state = ConversationState.IDLE
             return
 
+        min_user_audio_bytes = 6000
+        if self._awaiting_first_user_turn and self._user_audio_bytes_since_last_response < min_user_audio_bytes:
+            await self._clear_openai_audio_buffer(openai_ws, "startup_noise_guard")
+            logger.info(
+                "Skipping commit: likely startup noise",
+                extra={
+                    "call_id": self.call_id,
+                    "bytes": self._user_audio_bytes_since_last_response,
+                },
+            )
+            self._state = ConversationState.IDLE
+            return
+
         if self._model_response_in_flight:
             await self._clear_openai_audio_buffer(openai_ws, "response_in_flight")
             logger.info(
@@ -1497,6 +2344,23 @@ class PhoneRealtimeBridge:
             logger.debug(
                 "Skipping commit due to empty input buffer",
                 extra={"call_id": self.call_id},
+            )
+            self._state = ConversationState.IDLE
+            return
+
+        min_speech_ms = 650
+        min_audio_bytes = 12000
+        speech_ms = int(self._last_speech_duration_ms or 0)
+        if speech_ms < min_speech_ms or self._user_audio_bytes_since_last_commit < min_audio_bytes:
+            await self._clear_openai_audio_buffer(openai_ws, "too_short_or_noise")
+            logger.info(
+                "Skipping commit: too short/noise",
+                extra={
+                    "call_id": self.call_id,
+                    "speech_ms": speech_ms,
+                    "bytes": self._user_audio_bytes_since_last_commit,
+                    "last_speech_duration_ms": self._last_speech_duration_ms,
+                },
             )
             self._state = ConversationState.IDLE
             return
@@ -1514,26 +2378,41 @@ class PhoneRealtimeBridge:
         self._current_turn_id = turn_id
         logger.info(
             "Committing caller audio and requesting response",
-            extra={"call_id": self.call_id, "turn_id": turn_id},
+            extra={
+                "call_id": self.call_id,
+                "turn_id": turn_id,
+                "turn": self._pending_turn_number or self._turn_counter,
+            },
         )
 
         commit = {"type": "input_audio_buffer.commit"}
-        await openai_ws.send(json.dumps(commit))
+        await self._send_openai(openai_ws, commit, source="turn_commit")
         self._had_voiced_audio = False
         self._user_audio_since_last_response = False
+        self._user_audio_bytes_since_last_response = 0
+        self._user_audio_bytes_since_last_commit = 0
         self._last_voice_at = None
         self._input_audio_buffer.clear()
-        self._model_response_in_flight = True
-        instructions = self._response_prompt()
+        instructions = (
+            f"{self._identity_preamble()}\n"
+            "LANGUAGE: Respond ONLY in English. Do NOT translate. Do NOT use Spanish words.\n\n"
+            f"{self._response_prompt()}"
+        )
 
         response_create = {
             "type": "response.create",
             "response": {
                 "modalities": ["text", "audio"],
                 "instructions": instructions,
+                "temperature": 0.7,
             },
         }
-        await openai_ws.send(json.dumps(response_create))
+        logger.info(
+            "Turn response.create",
+            extra={"call_id": self.call_id, "turn_id": turn_id, "turn": self._pending_turn_number or self._turn_counter},
+        )
+        await self._send_openai(openai_ws, response_create, source="turn_response")
+        self._model_response_in_flight = True
         self._state = ConversationState.THINKING
         logger.debug(
             "Requested model response for caller turn",

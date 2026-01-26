@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import logging.config
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ def configure_logging(settings: Settings | None = None) -> None:
         logging.config.fileConfig(
             LOGGING_CONFIG_PATH,
             disable_existing_loggers=False,
+            defaults={"sys": sys},
         )
 
     logging.captureWarnings(True)

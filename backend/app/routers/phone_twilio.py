@@ -32,9 +32,7 @@ def _twiml_message(message: str) -> str:
 
 
 def _stream_twiml(stream_url: str, call_id: uuid.UUID, business_name: str | None = None) -> str:
-    greeting = "Connecting you to our AI assistant."
-    if business_name:
-        greeting = f"Thank you for calling {business_name}. Connecting you to our AI assistant now."
+    greeting = "One moment while I connect you."
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         "<Response>"
@@ -154,6 +152,17 @@ async def _handle_twilio_inbound_full_logic(
 
     db.commit()
     db.refresh(call)
+
+    logger.info(
+        "Inbound Twilio call mapped to agent config",
+        extra={
+            "call_id": str(call.id),
+            "to_number": to_number,
+            "business_id": business.id,
+            "config_id": agent_config.id,
+            "vertical_type": agent_config.vertical_type,
+        },
+    )
 
     try:
         stream_url = _build_stream_url(settings.BACKEND_PUBLIC_URL, call.id)

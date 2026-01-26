@@ -772,6 +772,13 @@ class PhoneAgentConfig(Base):
         nullable=False,
     )
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="en", server_default="en")
+    vertical_type: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="restaurant",
+        server_default="restaurant",
+    )
+    vertical_config_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     voice_style: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     greeting: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     closing: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

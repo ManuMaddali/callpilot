@@ -67,6 +67,25 @@ def get_business_and_agent_for_twilio_number(
     agent_config = db.scalar(stmt)
     if agent_config is None:
         return None, None
+    _ensure_trades_vertical_type(db, agent_config)
     return agent_config.business, agent_config
+
+
+def _ensure_trades_vertical_type(db: Session, agent_config: PhoneAgentConfig) -> None:
+    current = (agent_config.vertical_type or "").strip().lower()
+    category = (agent_config.business.category or "").strip().lower() if agent_config.business else ""
+    trades = {"plumber", "hvac", "electrician"}
+
+    desired = current
+    if current in {"", "restaurant"}:
+        if category in trades:
+            desired = category
+        else:
+            desired = "plumber"
+
+    if desired and desired != current:
+        agent_config.vertical_type = desired
+        db.commit()
+        db.refresh(agent_config)
 
 

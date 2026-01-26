@@ -62,10 +62,17 @@ def upsert_phone_agent_config(
         or "America/New_York"
     )
 
+    requested_vertical = payload.vertical_type
+    if not requested_vertical or requested_vertical.strip().lower() == "restaurant":
+        requested_vertical = None
+    resolved_vertical = _resolve_vertical_type_for_business(business, requested_vertical)
+
     if config is None:
         config = PhoneAgentConfig(
             business_id=business.id,
             language=payload.language,
+            vertical_type=resolved_vertical,
+            vertical_config_json=payload.vertical_config_json,
             voice_style=payload.voice_style,
             greeting=payload.greeting,
             closing=payload.closing,
@@ -81,6 +88,8 @@ def upsert_phone_agent_config(
         db.add(config)
     else:
         config.language = payload.language
+        config.vertical_type = resolved_vertical
+        config.vertical_config_json = payload.vertical_config_json
         config.voice_style = payload.voice_style
         config.greeting = payload.greeting
         config.closing = payload.closing
@@ -118,9 +127,11 @@ def get_or_create_phone_agent_config(
         return config
 
     timezone_value = getattr(business, "time_zone", None) or "America/New_York"
+    vertical_type = _resolve_vertical_type_for_business(business, None)
     config = PhoneAgentConfig(
         business_id=business.id,
         language="en",
+        vertical_type=vertical_type,
         voice_style="friendly",
         timezone=timezone_value,
     )
@@ -128,6 +139,18 @@ def get_or_create_phone_agent_config(
     db.commit()
     db.refresh(config)
     return config
+
+
+def _resolve_vertical_type_for_business(business: Business, requested: Optional[str]) -> str:
+    if requested:
+        cleaned = str(requested).strip().lower()
+        if cleaned:
+            return cleaned
+    category = str(getattr(business, "category", "") or "").strip().lower()
+    trades = {"plumber", "hvac", "electrician"}
+    if category in trades:
+        return category
+    return "plumber"
 
 
 def simulate_phone_answer(
