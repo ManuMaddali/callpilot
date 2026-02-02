@@ -19,7 +19,7 @@ def init_logging() -> None:
             LOGGING_CONFIG_PATH,
             disable_existing_loggers=False,
         )
-        logging.getLogger("app").info("Logging configured from %s", LOGGING_CONFIG_PATH)
+        logging.getLogger("app").debug("Logging configured from %s", LOGGING_CONFIG_PATH)
     except Exception as exc:  # noqa: BLE001 - keep worker alive on logging issues
         logging.basicConfig(level=logging.INFO)
         logging.getLogger("app").warning(

@@ -40,6 +40,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const isRouteActive = (href: string) =>
     router.pathname === href || router.pathname.startsWith(`${href}/`);
 
+  const deemphasizedLabels = new Set(["Create Content", "Social", "Reviews", "Billing Portal"]);
+  const emphasizedLabels = new Set(["Phone"]);
+
   const activeSection =
     activeLinks.find((link) => isRouteActive(link.href))?.label ?? "Local AI Growth Suite";
 
@@ -106,11 +109,15 @@ export function Layout({ children }: { children: ReactNode }) {
         <nav className="app-nav">
           {activeLinks.map((link) => {
             const isActive = isRouteActive(link.href);
+            const isDeemphasized = deemphasizedLabels.has(link.label);
+            const isEmphasized = emphasizedLabels.has(link.label);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`app-nav-link ${isActive ? "app-nav-link--active" : ""}`}
+                className={`app-nav-link ${isActive ? "app-nav-link--active" : ""} ${
+                  !isActive && isDeemphasized ? "opacity-60" : ""
+                } ${!isActive && isEmphasized ? "text-text" : ""}`}
               >
                 {link.label}
               </Link>

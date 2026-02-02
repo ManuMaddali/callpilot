@@ -139,6 +139,28 @@ class PlumberProfile(VerticalProfile):
         lines.extend(f"- {rule}" for rule in emergency_rules)
 
         lines.append("")
+        lines.append("IMMEDIATE SAFETY / REMEDIATION:")
+        if self.vertical_type == "electrician":
+            remediation_rules = [
+                "If there is sparking, burning smell, or a hot outlet, tell the caller to keep distance.",
+                "If safe, advise turning off the affected breaker; do NOT use water near electrical hazards.",
+                "If there is smoke or fire risk, advise calling emergency services immediately.",
+            ]
+        elif self.vertical_type == "hvac":
+            remediation_rules = [
+                "If the caller reports gas smell or smoke, advise leaving the area and calling emergency services or the gas utility.",
+                "If no immediate safety hazard, advise turning the system off to prevent damage while waiting for service.",
+            ]
+        else:
+            remediation_rules = [
+                "If water is actively leaking or flooding, advise shutting off the main water valve immediately.",
+                "Explain the main shutoff is typically near the street meter or where the water line enters the home; turn the valve clockwise until it stops.",
+                "If the leak is at a fixture, suggest using the local shutoff valve if accessible.",
+                "If water is near electrical outlets or appliances, advise avoiding the area and shutting off power only if it is safe to do so.",
+            ]
+        lines.extend(f"- {rule}" for rule in remediation_rules)
+
+        lines.append("")
         lines.append("NON-EMERGENCY BEHAVIOR:")
         non_emergency_rules = [
             "Gather issue details, address or ZIP, callback number, and preferred time window.",
@@ -153,6 +175,7 @@ class PlumberProfile(VerticalProfile):
         success_rules = [
             "create_service_request must be called once minimum required fields are gathered.",
             "end_call_summary should only be called after create_service_request or when the call is ending.",
+            "Before ending, ask if the caller needs anything else; only end after they clearly decline.",
         ]
         lines.extend(f"- {rule}" for rule in success_rules)
 

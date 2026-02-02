@@ -23,6 +23,12 @@ services:
     restart: unless-stopped
   db:
     image: postgres:15
+    command:
+      - postgres
+      - -c
+      - log_min_messages=WARNING
+      - -c
+      - log_statement=none
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-local_ai_growth}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -35,6 +41,10 @@ services:
 
   redis:
     image: redis:7
+    command:
+      - redis-server
+      - --loglevel
+      - warning
     ports:
       - "6379:6379"
     restart: unless-stopped

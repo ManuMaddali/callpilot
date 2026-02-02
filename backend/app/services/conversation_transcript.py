@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime
 from typing import Any, List, Optional
 
@@ -10,6 +11,8 @@ class ConversationTranscriptRecorder:
         self.call_id = call_id
         self._items: List[dict[str, Any]] = []
         self._file: Optional[Any] = None
+        self._last_agent_text: Optional[str] = None
+        self._last_agent_ts: Optional[float] = None
         try:
             os.makedirs(base_dir, exist_ok=True)
             timestamp = datetime.now().strftime("%Y-%m-%d__%H%M%S")
@@ -25,6 +28,16 @@ class ConversationTranscriptRecorder:
         cleaned = " ".join(str(text or "").split()).strip()
         if not cleaned:
             return
+        if role == "AGENT":
+            now = time.time()
+            if (
+                self._last_agent_text == cleaned
+                and self._last_agent_ts is not None
+                and (now - self._last_agent_ts) <= 5
+            ):
+                return
+            self._last_agent_text = cleaned
+            self._last_agent_ts = now
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         line = f"[{ts}] {role}: {cleaned}\n"
         try:

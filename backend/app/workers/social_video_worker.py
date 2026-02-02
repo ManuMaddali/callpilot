@@ -22,7 +22,7 @@ def main() -> None:
     """Run a simple polling worker that renders queued social videos."""
     settings = get_settings()
     temp_dir = Path(settings.SOCIAL_VIDEO_TEMP_DIR)
-    logger.info(
+    logger.debug(
         "Starting social video worker. Poll interval=%ss database=%s",
         POLL_INTERVAL_SECONDS,
         settings.sync_database_url,

@@ -87,8 +87,12 @@ class Settings(BaseSettings):
         description="OpenAI API key used for AI features (reviews + realtime phone).",
     )
     OPENAI_REALTIME_MODEL: str = Field(
-        default="gpt-4o-realtime-preview",
+        default="gpt-realtime",
         description="OpenAI Realtime model used for the live phone agent.",
+    )
+    PCMU_LOOPBACK: bool = Field(
+        default=False,
+        description="Bypass audio conversions and stream PCMU end-to-end in realtime calls.",
     )
     TWILIO_ACCOUNT_SID: str | None = Field(default=None, description="Primary Twilio account SID.")
     TWILIO_AUTH_TOKEN: str | None = Field(default=None, description="Auth token used for Twilio signature validation.")
