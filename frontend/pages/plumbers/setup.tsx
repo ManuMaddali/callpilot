@@ -20,6 +20,8 @@ export default function PlumberSetupPage() {
     serviceZip: "",
     afterHours: true,
     preferredContact: "sms" as PreferredContact,
+    coverageStart: "08:00",
+    coverageEnd: "18:00",
   });
 
   useEffect(() => {
@@ -32,6 +34,8 @@ export default function PlumberSetupPage() {
       serviceZip: draft.serviceZip,
       afterHours: draft.afterHours,
       preferredContact: draft.preferredContact,
+      coverageStart: draft.coverageStart ?? "08:00",
+      coverageEnd: draft.coverageEnd ?? "18:00",
     });
   }, [draft]);
 
@@ -135,6 +139,32 @@ export default function PlumberSetupPage() {
                 <option value="sms">SMS text message</option>
                 <option value="email">Email summary</option>
               </select>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-border bg-surface-alt p-4 space-y-4">
+            <div>
+              <p className="text-sm font-semibold text-text">Business hours</p>
+              <p className="text-xs text-muted">Let the AI know when you are available to answer live.</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label htmlFor="coverageStart">Opening time</label>
+                <input
+                  id="coverageStart"
+                  type="time"
+                  value={formValues.coverageStart}
+                  onChange={(event) => handleChange("coverageStart", event.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="coverageEnd">Closing time</label>
+                <input
+                  id="coverageEnd"
+                  type="time"
+                  value={formValues.coverageEnd}
+                  onChange={(event) => handleChange("coverageEnd", event.target.value)}
+                />
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -17,6 +17,7 @@ from app.routers import (
     business,
     google,
     onboarding,
+    plumbers,
     phone,
     phone_analytics,
     phone_orders,
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     api_router.include_router(business.router)
     api_router.include_router(google.router)
     api_router.include_router(onboarding.router)
+    api_router.include_router(plumbers.router)
     api_router.include_router(social.router)
     api_router.include_router(uploads.router)
     api_router.include_router(billing.router)

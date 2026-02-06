@@ -8,6 +8,7 @@ from typing import List, Optional
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Enum as SAEnum,
     ForeignKey,
     Index,
     Integer,
@@ -18,7 +19,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -894,6 +895,9 @@ class PhoneCall(Base):
         Index("ix_phone_calls_config_id", "phone_agent_config_id"),
         Index("ix_phone_calls_status", "status"),
         Index("ix_phone_calls_started_at", "started_at"),
+        Index("ix_phone_calls_urgency", "urgency"),
+        Index("ix_phone_calls_callback_number", "callback_number"),
+        Index("ix_phone_calls_service_postal_code", "service_address_postal_code"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -926,6 +930,41 @@ class PhoneCall(Base):
     outcome: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     caller_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     caller_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
+    callback_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    service_address_line1: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    service_address_unit: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    service_address_city: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    service_address_state: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    service_address_postal_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    service_address_freeform: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    issue_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    issue_details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    symptoms_tags: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    urgency: Mapped[Optional[str]] = mapped_column(
+        SAEnum(
+            "emergency",
+            "same_day",
+            "routine",
+            name="phone_call_urgency",
+            native_enum=False,
+        ),
+        nullable=True,
+    )
+    emergency_triggers_detected: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    mitigation_given: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    availability_window: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    access_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dispatch_ready: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+    missing_fields: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    tool_events: Mapped[Optional[list[dict]]] = mapped_column(JSON, nullable=True)
+    last_confirmed_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    call_state: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    transcript_ref: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     recording_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

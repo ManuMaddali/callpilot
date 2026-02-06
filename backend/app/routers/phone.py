@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_business, get_current_user, require_phone_feature
-from app.models import PhoneAgentConfig, PhoneOrder, PhoneOrderItem
+from app.models import PhoneAgentConfig, PhoneCall, PhoneOrder, PhoneOrderItem
 from app.schemas import (
     PhoneAgentConfigCreate,
     PhoneAgentConfigOut,
+    PhoneAgentHoursUpdate,
     PhoneAgentKnowledge,
+  PhoneAnalyticsOverviewResponse,
     PhoneCallOut,
     PhoneCallWithTranscriptOut,
     PhoneDebugSimulateCallRequest,
@@ -31,12 +34,14 @@ from app.services.phone_agent import (
     debug_simulate_phone_call,
     delete_phone_knowledge_entry,
     get_phone_agent_config,
+    get_or_create_phone_agent_config,
     get_phone_call_with_transcript,
     list_phone_calls_for_business,
     list_phone_knowledge_entries,
     simulate_phone_answer,
     upsert_phone_agent_config,
 )
+from app.services.plumber_safe_fields import extract_plumber_safe_fields
 
 router = APIRouter(prefix="/phone", tags=["phone"], dependencies=[Depends(require_phone_feature)])
 
@@ -95,6 +100,30 @@ def update_phone_agent(
 ) -> PhoneAgentConfigOut:
     _ = current_user
     config = upsert_phone_agent_config(db, current_business, payload)
+    return _serialize_config(config)
+
+
+@router.patch("/agent/hours", response_model=PhoneAgentConfigOut)
+def update_phone_agent_hours(
+    payload: PhoneAgentHoursUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> PhoneAgentConfigOut:
+    _ = current_user
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one hours field must be provided.",
+        )
+    config = get_or_create_phone_agent_config(db, current_business)
+    for field, value in updates.items():
+        if value is not None:
+            setattr(config, field, value)
+    db.add(config)
+    db.commit()
+    db.refresh(config)
     return _serialize_config(config)
 
 
@@ -170,6 +199,67 @@ def get_phone_call(
             detail="Phone call not found.",
         )
     return _serialize_call_with_transcript(call, transcript, orders)
+
+
+@router.get("/analytics/overview", response_model=PhoneAnalyticsOverviewResponse)
+def get_phone_analytics_overview(
+    range: str = "7d",
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> PhoneAnalyticsOverviewResponse:
+    _ = current_user
+    if range not in {"7d", "30d"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="range must be '7d' or '30d'.",
+        )
+    days = 7 if range == "7d" else 30
+    now = datetime.now(tz=timezone.utc)
+    since = now - timedelta(days=days)
+
+    calls_stmt = (
+        select(PhoneCall)
+        .where(
+            PhoneCall.business_id == current_business.id,
+            PhoneCall.created_at >= since,
+        )
+        .order_by(PhoneCall.created_at.desc())
+    )
+    calls = list(db.scalars(calls_stmt))
+
+    total_calls = len(calls)
+    missed_calls = sum(1 for call in calls if call.status == "missed")
+    completed_calls = sum(1 for call in calls if call.status == "completed")
+    emergency_calls = 0
+    durations: List[int] = []
+    for call in calls:
+        derived = _extract_plumber_safe_fields(call)
+        urgency = derived.get("urgency")
+        if isinstance(urgency, str) and urgency.strip().lower() == "emergency":
+            emergency_calls += 1
+        elif not urgency:
+            intent_text = (call.intent or "") + " " + (call.outcome or "")
+            if any(keyword in intent_text.lower() for keyword in ("emergency", "urgent")):
+                emergency_calls += 1
+        if call.duration_seconds is not None:
+            durations.append(call.duration_seconds)
+
+    avg_duration_seconds = (sum(durations) / len(durations)) if durations else None
+
+    recent_calls = [_serialize_call(call) for call in calls[:5]]
+
+    return PhoneAnalyticsOverviewResponse.model_validate(
+        {
+            "range": range,
+            "total_calls": total_calls,
+            "missed_calls": missed_calls,
+            "completed_calls": completed_calls,
+            "emergency_calls": emergency_calls,
+            "avg_duration_seconds": avg_duration_seconds,
+            "recent_calls": [call.model_dump() for call in recent_calls],
+        }
+    )
 
 
 @router.post(
@@ -265,6 +355,7 @@ def _serialize_knowledge_entry(entry) -> PhoneKnowledgeEntryOut:
 
 
 def _serialize_call(call) -> PhoneCallOut:
+    safe_fields = extract_plumber_safe_fields(call)
     return PhoneCallOut.model_validate(
         {
             "id": call.id,
@@ -276,6 +367,10 @@ def _serialize_call(call) -> PhoneCallOut:
             "outcome": call.outcome,
             "summary": call.summary,
             "notes": call.notes,
+            "service_address": safe_fields.get("service_address"),
+            "issue_summary": safe_fields.get("issue_summary"),
+            "urgency": safe_fields.get("urgency"),
+            "after_hours": safe_fields.get("after_hours"),
             "recording_url": call.recording_url,
             "started_at": call.started_at,
             "ended_at": call.ended_at,
@@ -321,6 +416,5 @@ def _serialize_call_with_transcript(
         }
     )
     return PhoneCallWithTranscriptOut.model_validate(call_payload)
-
 
 

@@ -3,10 +3,12 @@ import { useEffect } from "react";
 
 import MarketingLayout from "../../components/plumbers/MarketingLayout";
 import { withProtectedPage } from "../../components/ProtectedRoute";
+import { useApi } from "../../hooks/useApi";
 import { usePlumberLeadDraft } from "../../hooks/usePlumberLeadDraft";
 
 function PlumberActivatePage() {
   const router = useRouter();
+  const api = useApi();
   const { draft, loading, clearDraft } = usePlumberLeadDraft();
 
   useEffect(() => {
@@ -17,13 +19,26 @@ function PlumberActivatePage() {
       void router.replace("/plumbers/setup");
       return;
     }
+    const persistOnboarding = async () => {
+      await api.put("/plumbers/onboarding", {
+        business_name: draft.businessName,
+        business_phone: draft.businessPhone,
+        service_zip: draft.serviceZip,
+        after_hours: draft.afterHours,
+        preferred_contact: draft.preferredContact,
+        opening_hour: draft.coverageStart,
+        closing_hour: draft.coverageEnd,
+      });
+    };
+
     const timer = window.setTimeout(() => {
-      // TODO: POST plumberLeadDraft to backend to create tenant + phone config.
-      clearDraft();
-      void router.replace("/plumbers/app/overview");
+      void persistOnboarding().finally(() => {
+        clearDraft();
+        void router.replace("/plumbers/app/overview");
+      });
     }, 1400);
     return () => window.clearTimeout(timer);
-  }, [clearDraft, draft, loading, router]);
+  }, [api, clearDraft, draft, loading, router]);
 
   return (
     <MarketingLayout showHeader={false}>

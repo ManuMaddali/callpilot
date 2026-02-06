@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.logger import get_logger
 from app.models import PhoneCall
 from app.services import phone_agent as phone_agent_service
+from app.services.call_state import normalize_urgency
 from app.services.verticals.base import VerticalProfile, build_end_call_summary_tool, _coerce_call_id
 
 logger = get_logger(__name__)
@@ -108,11 +109,20 @@ class PlumberProfile(VerticalProfile):
         lines.append(f"- INTERRUPTION RULE: {interruption_rule}")
 
         lines.append("")
+        lines.append("NEXT QUESTION RULE:")
+        lines.append("- Ask only the next missing required field. Never ask two questions in one turn.")
+
+        lines.append("")
         lines.append("MINIMUM REQUIRED FIELDS:")
         lines.append("- Emergency minimum: issue_summary, address, callback_number")
         lines.append(
             "- Non-emergency minimum: issue_summary, address_or_zip, callback_number, preferred_time_window (optional)"
         )
+
+        lines.append("")
+        lines.append("DISPATCH READINESS:")
+        lines.append("- Track missing_fields for required intake fields.")
+        lines.append("- Set dispatch_ready only when required fields are complete.")
 
         lines.append("")
         lines.append("EMERGENCY DEFINITION:")
@@ -161,6 +171,14 @@ class PlumberProfile(VerticalProfile):
         lines.extend(f"- {rule}" for rule in remediation_rules)
 
         lines.append("")
+        lines.append("PRICING DEFLECTION:")
+        pricing_rules = [
+            "If asked about price or estimates, explain that pricing depends on inspection.",
+            "Redirect back to intake and collect the missing service details.",
+        ]
+        lines.extend(f"- {rule}" for rule in pricing_rules)
+
+        lines.append("")
         lines.append("NON-EMERGENCY BEHAVIOR:")
         non_emergency_rules = [
             "Gather issue details, address or ZIP, callback number, and preferred time window.",
@@ -171,10 +189,19 @@ class PlumberProfile(VerticalProfile):
         lines.extend(f"- {rule}" for rule in non_emergency_rules)
 
         lines.append("")
+        lines.append("TOOL GUARDRAILS:")
+        tool_rules = [
+            "capture_lead only when (phone OR name) AND (zip OR city) is present.",
+            "save_job_intake only when emergency minimum fields exist.",
+            "create_service_request only after confirmation (except emergency shortcut).",
+        ]
+        lines.extend(f"- {rule}" for rule in tool_rules)
+
+        lines.append("")
         lines.append("SUCCESS CONDITION:")
         success_rules = [
             "create_service_request must be called once minimum required fields are gathered.",
-            "end_call_summary should only be called after create_service_request or when the call is ending.",
+            "The final summary is generated after the call; do not craft long summaries mid-call.",
             "Before ending, ask if the caller needs anything else; only end after they clearly decline.",
         ]
         lines.extend(f"- {rule}" for rule in success_rules)
@@ -236,11 +263,12 @@ class PlumberProfile(VerticalProfile):
             return {"error": "call not found"}
 
         args = args or {}
+        normalized_urgency = normalize_urgency(args.get("urgency")) or args.get("urgency")
         metadata = call.metadata_json if isinstance(call.metadata_json, dict) else {}
         metadata["service_request"] = {
             "vertical": self.vertical_type,
             "issue_type": args.get("issue_type"),
-            "urgency": args.get("urgency"),
+            "urgency": normalized_urgency,
             "customer_name": args.get("customer_name"),
             "customer_phone": args.get("customer_phone"),
             "address": args.get("address"),
@@ -365,7 +393,7 @@ class PlumberProfile(VerticalProfile):
                     "issue_type": {"type": "string"},
                     "urgency": {
                         "type": "string",
-                        "enum": ["emergency", "urgent", "routine"],
+                        "enum": ["emergency", "same_day", "routine"],
                     },
                     "is_emergency": {"type": "boolean"},
                     "customer_name": {"type": "string"},
@@ -386,7 +414,7 @@ class PlumberProfile(VerticalProfile):
                 "type": "object",
                 "properties": {
                     "issue": {"type": "string"},
-                    "urgency": {"type": "string", "enum": ["emergency", "urgent", "normal"]},
+                    "urgency": {"type": "string", "enum": ["emergency", "same_day", "routine"]},
                     "service_address": {"type": "string"},
                     "address_line1": {"type": "string"},
                     "address_unit": {"type": "string"},
@@ -411,7 +439,7 @@ class PlumberProfile(VerticalProfile):
     def _sanitize_job_intake(self, args: Dict[str, Any]) -> Dict[str, Optional[str]]:
         return {
             "issue": _clean_text(args.get("issue")),
-            "urgency": _clean_text(args.get("urgency")),
+            "urgency": normalize_urgency(args.get("urgency")) or _clean_text(args.get("urgency")),
             "service_address": _clean_text(args.get("service_address")),
             "address_line1": _clean_text(args.get("address_line1")),
             "address_unit": _clean_text(args.get("address_unit")),

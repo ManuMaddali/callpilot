@@ -6,12 +6,15 @@ import base64
 import binascii
 import contextlib
 from collections import deque
+import hashlib
 import json
 import os
 import random
 import time
 import uuid
+import traceback
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from enum import Enum, auto
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
@@ -38,7 +41,11 @@ from app.models import (
     PhoneOrder,
     PhoneOrderItem,
 )
+from app.services.call_graph import PlumberCallGraph, ToolAction
+from app.services.call_repository import append_tool_event, update_call_state
+from app.services.call_state import CallState, merge_state, normalize_urgency
 from app.services.conversation_transcript import ConversationTranscriptRecorder
+from app.services import phone_agent as phone_agent_service
 from app.services.order_notifications import OrderNotificationService
 
 logger = get_logger(__name__)
@@ -130,6 +137,14 @@ def log_call_event(call_id: str, event_type: str, payload: Dict[str, Any]) -> No
     except Exception:
         # Never crash the call path due to logging failures
         logger.debug("log_call_event failed", extra={"call_id": call_id})
+
+
+def _tool_result_status(result: Optional[Dict[str, Any]]) -> str:
+    if not result:
+        return "unknown"
+    if result.get("error") or result.get("ok") is False:
+        return "error"
+    return "success"
 
 
 def _default_greeting(business_name: str) -> str:
@@ -290,6 +305,7 @@ class PhoneRealtimeBridge:
         self._caller_transcript_item_ids: set[str] = set()
         self._has_caller_transcript = False
         self._agent_transcript_written_for_response_ids: set[str] = set()
+        self._agent_transcript_written_for_turns: set[int] = set()
         self._turn_counter = 0
         self._pending_turn_number: Optional[int] = None
         self._last_turn_number = 0
@@ -324,7 +340,7 @@ class PhoneRealtimeBridge:
         self._openai_ws_debug_id: Optional[str] = None
         self._openai_send_seq = 0
         self._openai_last_send_ring = deque(maxlen=30)
-        self._audio_send_q: asyncio.Queue[Dict[str, Any]] = asyncio.Queue(maxsize=200)
+        self._audio_send_q: asyncio.Queue[Dict[str, Any]] = asyncio.Queue(maxsize=500)
         self._audio_sender_task: Optional[asyncio.Task] = None
         self._audio_enqueue_count = 0
         self._audio_enqueue_seq = 0
@@ -369,6 +385,18 @@ class PhoneRealtimeBridge:
             "issue": None,
             "urgency": None,
             "appointment_preference": None,
+        }
+        self._call_graph_enabled = False
+        self._call_graph: Optional[PlumberCallGraph] = None
+        self._call_state: CallState = CallState()
+        self._processed_turn_numbers: set[int] = set()
+        self._fallback_turn_numbers: set[int] = set()
+        self._openai_error_fallback_sent = False
+        self._turn_metrics: Dict[int, Dict[str, Any]] = {}
+        self._fast_mode = (os.getenv("CALL_GRAPH_FAST_MODE") or "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
         }
 
     def _identity_preamble(self) -> str:
@@ -442,19 +470,7 @@ class PhoneRealtimeBridge:
             "OpenAI -> sent",
             extra={"call_id": self.call_id, "event_type": payload.get("type"), "source": source},
         )
-        future: asyncio.Future = asyncio.get_event_loop().create_future()
-        try:
-            self._audio_send_q.put_nowait(
-                {
-                    "type": "json",
-                    "payload": payload,
-                    "source": source,
-                    "future": future,
-                }
-            )
-        except asyncio.QueueFull:
-            future.set_result(False)
-        await future
+        await self._send_openai_json(openai_ws, payload, source=source)
 
     async def _finalize_user_turn(
         self,
@@ -608,6 +624,15 @@ class PhoneRealtimeBridge:
             )
         self._tool_schemas = list(profile.tools() or [])
         self._append_realtime_tools(self._tool_schemas)
+        vertical_type = (getattr(config, "vertical_type", None) or "restaurant").strip().lower()
+        self._call_graph_enabled = vertical_type in {"plumber", "hvac", "electrician"}
+        if self._call_graph_enabled:
+            self._call_graph = PlumberCallGraph(
+                vertical_type=vertical_type,
+                llm_enabled=True,
+                fast_mode=self._fast_mode,
+            )
+            self._call_state = self._load_call_state()
 
         logger.debug(
             "Built realtime session instructions preview",
@@ -617,6 +642,328 @@ class PhoneRealtimeBridge:
                 "instructions_preview": (self._session_instructions or "")[:400],
             },
         )
+
+    def _load_call_state(self) -> CallState:
+        if not self.call_id:
+            return CallState()
+        try:
+            call_uuid = uuid.UUID(self.call_id)
+        except (TypeError, ValueError):
+            return CallState()
+        session = SessionLocal()
+        try:
+            call = session.get(PhoneCall, call_uuid)
+            if call:
+                seed: Dict[str, Any] = {}
+                if isinstance(call.call_state, dict):
+                    seed.update(call.call_state)
+                if call.caller_name:
+                    seed.setdefault("caller_name", call.caller_name)
+                if call.callback_number or call.caller_phone:
+                    seed.setdefault("callback_number", call.callback_number or call.caller_phone)
+                if call.issue_summary:
+                    seed.setdefault("issue_summary", call.issue_summary)
+                if call.issue_details:
+                    seed.setdefault("issue_details", call.issue_details)
+                if call.urgency:
+                    seed.setdefault("urgency", call.urgency)
+                if call.service_address_line1 or call.service_address_city or call.service_address_state:
+                    seed.setdefault(
+                        "service_address",
+                        {
+                            "street": call.service_address_line1,
+                            "unit": call.service_address_unit,
+                            "city": call.service_address_city,
+                            "state": call.service_address_state,
+                            "zip": call.service_address_postal_code,
+                        },
+                    )
+                if call.service_address_freeform:
+                    seed.setdefault("address_freeform", call.service_address_freeform)
+                if call.availability_window:
+                    seed.setdefault("availability_window", call.availability_window)
+                if call.access_notes:
+                    seed.setdefault("access_notes", call.access_notes)
+                if call.missing_fields:
+                    seed.setdefault("missing_fields", call.missing_fields)
+                if call.tool_events:
+                    seed.setdefault("tool_events", call.tool_events)
+                if call.last_confirmed_summary:
+                    seed.setdefault("last_confirmed_summary", call.last_confirmed_summary)
+                if call.transcript_ref:
+                    seed.setdefault("transcript_ref", call.transcript_ref)
+                if "urgency" in seed:
+                    seed["urgency"] = normalize_urgency(seed.get("urgency")) or seed.get("urgency")
+                return CallState.model_validate(seed)
+        except Exception:
+            logger.exception("Failed to load call_state", extra={"call_id": self.call_id})
+        finally:
+            session.close()
+        return CallState()
+
+    async def _handle_plumber_turn(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn_text: str,
+        turn_number: int,
+    ) -> None:
+        if not (self._call_graph_enabled and self._call_graph):
+            return
+        if turn_number in self._processed_turn_numbers:
+            return
+        cleaned = (turn_text or "").strip()
+        if not cleaned:
+            return
+        self._processed_turn_numbers.add(turn_number)
+
+        business_tz = (
+            self.business_timezone
+            or (self._agent_config.timezone if self._agent_config else None)
+            or "America/New_York"
+        )
+        business_open = True
+        if self._agent_config:
+            try:
+                now_local = datetime.now(tz=ZoneInfo(business_tz))
+            except Exception:
+                now_local = datetime.now(timezone.utc)
+            business_open = phone_agent_service.is_business_open_now(self._agent_config, now=now_local)
+            logger.info(
+                "Business hours check",
+                extra={
+                    "call_id": self.call_id,
+                    "timezone": business_tz,
+                    "now_local": now_local.isoformat(),
+                    "opening_hour": getattr(self._agent_config, "opening_hour", None),
+                    "closing_hour": getattr(self._agent_config, "closing_hour", None),
+                    "is_open": business_open,
+                },
+            )
+
+        graph_start = time.monotonic()
+        result = self._call_graph.step(
+            turn_text=cleaned,
+            state=self._call_state,
+            business_open=business_open,
+            timezone=business_tz,
+        )
+        graph_step_ms = int((time.monotonic() - graph_start) * 1000)
+        self._call_state = result.state
+        asyncio.create_task(self._persist_call_state_patch_async(result.state_patch, turn_number))
+
+        for action in result.tool_actions:
+            tool_result = await self._execute_tool_action(action)
+            event = {
+                "name": action.name,
+                "payload": action.payload,
+                "payload_hash": self._payload_hash(action.payload),
+                "result": tool_result,
+                "status": _tool_result_status(tool_result),
+                "ts": datetime.now(timezone.utc).isoformat(),
+            }
+            self._call_state = merge_state(self._call_state, {"tool_events": [event]})
+            asyncio.create_task(self._persist_tool_event_async(event, turn_number))
+
+        if not (result.agent_text or "").strip():
+            raise ValueError("call_graph_empty_agent_text")
+        await self._send_agent_text(openai_ws, result.agent_text)
+        if turn_number not in self._agent_transcript_written_for_turns:
+            self._write_convo_line("AGENT", result.agent_text, turn=turn_number)
+            self._agent_transcript_written_for_turns.add(turn_number)
+
+        metrics = self._turn_metrics.get(turn_number, {})
+        log_call_event(
+            self.call_id,
+            "call_graph_turn_metrics",
+            {
+                "turn": turn_number,
+                "transcription_ready_ms": metrics.get("transcription_ready_ms"),
+                "graph_step_ms": graph_step_ms,
+                "llm_calls": result.llm_calls,
+                "llm_latency_ms": result.llm_latency_ms,
+                "path": result.path,
+                "time_to_first_audio_ms": metrics.get("time_to_first_audio_ms"),
+            },
+        )
+        logger.info(
+            "Call graph turn metrics",
+            extra={
+                "call_id": self.call_id,
+                "turn": turn_number,
+                "transcription_ready_ms": metrics.get("transcription_ready_ms"),
+                "graph_step_ms": graph_step_ms,
+                "llm_calls": result.llm_calls,
+                "llm_latency_ms": result.llm_latency_ms,
+                "path": result.path,
+                "time_to_first_audio_ms": metrics.get("time_to_first_audio_ms"),
+            },
+        )
+
+    async def _handle_plumber_turn_safe(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn_text: str,
+        turn_number: int,
+    ) -> None:
+        if not self._call_graph_enabled:
+            return
+        try:
+            await self._handle_plumber_turn(openai_ws, turn_text, turn_number)
+        except Exception as exc:
+            if turn_number in self._fallback_turn_numbers:
+                return
+            self._fallback_turn_numbers.add(turn_number)
+            logger.exception(
+                "Call graph turn failed",
+                extra={"call_id": self.call_id, "turn": turn_number},
+            )
+            log_call_event(
+                self.call_id,
+                "call_graph_error",
+                {
+                    "turn": turn_number,
+                    "error": str(exc),
+                    "traceback": traceback.format_exc(),
+                },
+            )
+            fallback_text = "Sorry - one moment while I pull that up. What's the service address?"
+            await self._send_agent_text(openai_ws, fallback_text)
+
+    async def _execute_tool_action(self, action: ToolAction) -> Dict[str, Any]:
+        self._ensure_agent_context()
+        profile = self._vertical_profile
+        if profile is None:
+            return {"error": "vertical profile missing"}
+
+        session = SessionLocal()
+        try:
+            ctx = {
+                "db": session,
+                "call_id": self.call_id,
+                "business_id": self.business_id,
+                "phone_agent_config_id": self.phone_agent_config_id,
+                "business_name": self.business_name,
+                "timezone": self.business_timezone,
+                "persist_finalize_order": self._persist_finalize_order_sync,
+            }
+            log_call_event(self.call_id, "tool_call", {"tool_name": action.name, "arguments": action.payload})
+            return await self._handle_realtime_tool_call(profile, action.name, action.payload, ctx)
+        except Exception as exc:  # pragma: no cover - defensive logging
+            logger.exception(
+                "Call graph tool execution failed",
+                extra={"call_id": self.call_id, "tool_name": action.name},
+            )
+            return {"error": str(exc)}
+        finally:
+            session.close()
+
+    async def _send_agent_text(self, openai_ws: WebSocketClientProtocol, text: str) -> None:
+        if not text:
+            return
+        instructions = (
+            f"{self._identity_preamble()}\n"
+            "Speak the following VERBATIM in English. Do not add extra questions.\n"
+            f"{text}"
+        )
+        payload = {
+            "type": "response.create",
+            "response": {
+                "modalities": ["text", "audio"],
+                "instructions": instructions,
+                "temperature": 0.7,
+            },
+        }
+        await self._send_openai(openai_ws, payload, source="call_graph_response")
+        self._model_response_in_flight = True
+
+    async def _persist_call_state_patch_async(self, patch: Dict[str, Any], turn: int) -> None:
+        await asyncio.to_thread(self._persist_call_state_patch, patch, turn)
+
+    def _persist_call_state_patch(self, patch: Dict[str, Any], turn: int) -> None:
+        if not self.call_id:
+            return
+        try:
+            call_uuid = uuid.UUID(self.call_id)
+        except (TypeError, ValueError):
+            return
+        session = SessionLocal()
+        start = time.monotonic()
+        try:
+            update_call_state(session, call_uuid, patch)
+        finally:
+            session.close()
+            latency_ms = int((time.monotonic() - start) * 1000)
+            log_call_event(
+                self.call_id,
+                "call_state_persist",
+                {"turn": turn, "latency_ms": latency_ms},
+            )
+
+    async def _persist_tool_event_async(self, event: Dict[str, Any], turn: int) -> None:
+        await asyncio.to_thread(self._persist_tool_event, event, turn)
+
+    def _persist_tool_event(self, event: Dict[str, Any], turn: int) -> None:
+        if not self.call_id:
+            return
+        try:
+            call_uuid = uuid.UUID(self.call_id)
+        except (TypeError, ValueError):
+            return
+        session = SessionLocal()
+        start = time.monotonic()
+        try:
+            append_tool_event(session, call_uuid, event)
+        finally:
+            session.close()
+            latency_ms = int((time.monotonic() - start) * 1000)
+            log_call_event(
+                self.call_id,
+                "call_tool_event_persist",
+                {"turn": turn, "latency_ms": latency_ms, "tool_name": event.get("name")},
+            )
+
+    @staticmethod
+    def _payload_hash(payload: Dict[str, Any]) -> Optional[str]:
+        try:
+            encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        except (TypeError, ValueError):
+            return None
+        return hashlib.sha256(encoded).hexdigest()
+
+    def _finalize_call_graph(self, call_uuid: Optional[uuid.UUID]) -> None:
+        if not (self._call_graph_enabled and self._call_graph and call_uuid):
+            return
+        transcript_ref = _call_log_path(self.call_id)
+        final_summary = self._call_graph.finalize(self._call_state, transcript_ref)
+        summary_patch = {
+            "transcript_ref": transcript_ref,
+            "sms_summary": final_summary.sms_summary,
+            "dashboard_summary": final_summary.dashboard_summary,
+            "summary_tags": final_summary.tags,
+        }
+        self._call_state = merge_state(self._call_state, summary_patch)
+
+        session = SessionLocal()
+        try:
+            update_call_state(session, call_uuid, summary_patch)
+            call = session.get(PhoneCall, call_uuid)
+            if call:
+                call.summary = final_summary.dashboard_summary or call.summary
+                metadata = call.metadata_json if isinstance(call.metadata_json, dict) else {}
+                metadata["final_summary"] = {
+                    "sms_summary": final_summary.sms_summary,
+                    "dashboard_summary": final_summary.dashboard_summary,
+                    "tags": final_summary.tags,
+                }
+                if self._call_state.callback_number and final_summary.sms_summary:
+                    metadata["sms_payload"] = {
+                        "to": self._call_state.callback_number,
+                        "body": final_summary.sms_summary,
+                    }
+                call.metadata_json = metadata
+                session.commit()
+        finally:
+            session.close()
 
     def _response_prompt(self) -> str:
         business_name = self.business_name or "our business"
@@ -653,7 +1000,10 @@ class PhoneRealtimeBridge:
         if self._pending_turn and self._pending_turn.get("turn"):
             return f"(Turn {self._pending_turn['turn']}) "
         if self._turn_metrics:
-            last_turn = self._turn_metrics[-1].get("turn")
+            try:
+                last_turn = max(self._turn_metrics.keys())
+            except ValueError:
+                last_turn = None
             if last_turn:
                 return f"(Turn {last_turn}) "
         return ""
@@ -1093,9 +1443,18 @@ class PhoneRealtimeBridge:
                 finally:
                     session.close()
             cleaned_transcript = transcript_text.strip() if transcript_text else ""
-            if call_uuid and cleaned_transcript and len(cleaned_transcript) >= 50 and not self._summary_task_started:
+            if (
+                call_uuid
+                and cleaned_transcript
+                and len(cleaned_transcript) >= 50
+                and not self._summary_task_started
+                and not self._call_graph_enabled
+            ):
                 self._summary_task_started = True
                 asyncio.create_task(self._summarize_and_persist(call_uuid, cleaned_transcript))
+
+            if call_uuid and self._call_graph_enabled:
+                self._finalize_call_graph(call_uuid)
 
             try:
                 self._transcript_recorder.close()
@@ -1182,14 +1541,18 @@ class PhoneRealtimeBridge:
             "- Acknowledge urgency first.\n"
             "- If the caller describes active leaking/flooding or other safety risk, give immediate mitigation steps before continuing intake.\n"
             "- Mention after-hours status once.\n"
-            "- Collect: name, phone, service address.\n"
-            "- Ask for appointment preference (earliest vs window).\n"
-            "- Confirm all details once in a single summary.\n"
+            "- NEXT QUESTION RULE: ask only the next missing required field. Never ask two questions in one turn.\n"
+            "- Track missing_fields and dispatch_ready as you collect details.\n"
+            "- Collect: name, phone, service address, and issue summary.\n"
+            "- Ask for availability window when appropriate.\n"
+            "- If asked about pricing, explain pricing depends on inspection and redirect back to intake.\n"
+            "- Do not generate long summaries; final summaries are handled after the call.\n"
             "- Ask if they need anything else and wait for a clear no before the final farewell.\n"
             "- After farewell, end the call.\n\n"
             "TOOL USAGE:\n"
-            "- Call capture_lead immediately when the caller provides any field.\n"
-            "- Partial updates are expected; do not wait until the end.\n"
+            "- capture_lead only when (phone OR name) AND (zip OR city) is present.\n"
+            "- save_job_intake only when emergency minimum fields exist.\n"
+            "- create_service_request only after confirmation (except emergency shortcut).\n"
             "HARD RULE: After delivering your final farewell, you MUST call the end_call tool.\n\n"
             "This call may be recorded or transcribed for quality and service purposes.\n"
         )
@@ -1209,10 +1572,10 @@ class PhoneRealtimeBridge:
                     "threshold": 0.85,
                     "prefix_padding_ms": 500,
                     "silence_duration_ms": 700,
-                    "create_response": True,
+                    "create_response": False if self._call_graph_enabled else True,
                 },
                 "modalities": ["text", "audio"],
-                "tools": self._normalize_realtime_tools(self._tool_schemas or []),
+                "tools": [] if self._call_graph_enabled else self._normalize_realtime_tools(self._tool_schemas or []),
                 "input_audio_transcription": {
                     "model": "gpt-4o-mini-transcribe",
                     "language": "en",
@@ -1380,6 +1743,7 @@ class PhoneRealtimeBridge:
         pending_commit: Optional[Dict[str, Any]] = None
         pending_after_commit = deque()
         commit_drain_window_s = 0.2
+        pending_item: Optional[Dict[str, Any]] = None
 
         async def _send_commit_item(commit_item: Dict[str, Any]) -> bool:
             reason = commit_item.get("reason") or "unknown"
@@ -1564,7 +1928,10 @@ class PhoneRealtimeBridge:
                             continue
                     timeout_s = commit_drain_window_s
                 try:
-                    if timeout_s is not None:
+                    if pending_item is not None:
+                        item = pending_item
+                        pending_item = None
+                    elif timeout_s is not None:
                         item = await asyncio.wait_for(self._audio_send_q.get(), timeout=timeout_s)
                     else:
                         item = await self._audio_send_q.get()
@@ -1586,6 +1953,23 @@ class PhoneRealtimeBridge:
                     audio_bytes = item.get("bytes") or b""
                     converted_len = len(audio_bytes)
                     seq = item.get("seq")
+                    max_batch_bytes = 3200 if self._input_audio_format == "g711_ulaw" else 9600
+                    while converted_len < max_batch_bytes:
+                        try:
+                            next_item = self._audio_send_q.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                        next_type = next_item.get("type")
+                        if next_type != "audio":
+                            pending_item = next_item
+                            break
+                        next_bytes = next_item.get("bytes") or b""
+                        if next_bytes:
+                            audio_bytes += next_bytes
+                            converted_len = len(audio_bytes)
+                        next_seq = next_item.get("seq")
+                        if isinstance(next_seq, int):
+                            seq = next_seq
                     payload_b64 = base64.b64encode(audio_bytes).decode("ascii")
                     b64_len = len(payload_b64)
                     if self._openai_ws_id is not None and id(openai_ws) != self._openai_ws_id:
@@ -2189,24 +2573,37 @@ class PhoneRealtimeBridge:
                 if raw_event_type == "error" or "error" in payload:
                     error_payload = payload.get("error")
                     error_message = None
+                    error_code = None
                     event_id = payload.get("event_id")
                     if isinstance(error_payload, dict):
                         error_message = error_payload.get("message")
+                        error_code = error_payload.get("code")
                         event_id = event_id or error_payload.get("event_id")
                     elif error_payload:
                         error_message = str(error_payload)
                     raw_json = json.dumps(payload, ensure_ascii=True)
                     if len(raw_json) > 1200:
                         raw_json = f"{raw_json[:1200]}...<truncated>"
-                    logger.error(
-                        "OPENAI_ERROR",
-                        extra={
-                            "call_id": self.call_id,
-                            "event_id": event_id,
-                            "error_message": error_message,
-                            "raw_event": raw_json,
-                        },
-                    )
+                    if error_code == "response_cancel_not_active":
+                        logger.info(
+                            "OPENAI_ERROR_IGNORED",
+                            extra={
+                                "call_id": self.call_id,
+                                "event_id": event_id,
+                                "error_message": error_message,
+                                "raw_event": raw_json,
+                            },
+                        )
+                    else:
+                        logger.error(
+                            "OPENAI_ERROR",
+                            extra={
+                                "call_id": self.call_id,
+                                "event_id": event_id,
+                                "error_message": error_message,
+                                "raw_event": raw_json,
+                            },
+                        )
                 response_id = payload.get("response_id") or (payload.get("response") or {}).get("id")
                 if event_type and ("audio" in event_type or "speech" in event_type):
                     logger.info(
@@ -2377,6 +2774,9 @@ class PhoneRealtimeBridge:
                         "first_audio_delta_at": None,
                         "latency_ms": None,
                     }
+                    self._turn_metrics[self._turn_counter] = {
+                        "speech_stopped_at": self._pending_turn.get("speech_stopped_at"),
+                    }
                     should_finalize = bool(self._had_voiced_audio) or (
                         self._user_audio_bytes_since_last_commit >= MIN_FINALIZE_BYTES
                     )
@@ -2475,6 +2875,15 @@ class PhoneRealtimeBridge:
                             latency_ms = int((first_audio_delta_at - speech_stopped_at) * 1000)
                         self._pending_turn["first_audio_delta_at"] = first_audio_delta_at
                         self._pending_turn["latency_ms"] = latency_ms
+                        turn_id = self._pending_turn.get("turn")
+                        if isinstance(turn_id, int):
+                            metrics = self._turn_metrics.setdefault(turn_id, {})
+                            metrics["time_to_first_audio_ms"] = latency_ms
+                            log_call_event(
+                                self.call_id,
+                                "turn_audio_latency",
+                                {"turn": turn_id, "latency_ms": latency_ms},
+                            )
                         logger.info(
                             "Turn latency captured",
                             extra={
@@ -2587,12 +2996,18 @@ class PhoneRealtimeBridge:
                             output_format = "g711_ulaw"
                         elif output_audio_type in {"audio/pcm", "audio/pcm16"}:
                             output_format = "pcm16"
-                        self._input_audio_format = (
-                            session_payload.get("input_audio_format") or input_format
-                        )
-                        self._output_audio_format = (
-                            session_payload.get("output_audio_format") or output_format
-                        )
+                        if input_audio_type:
+                            self._input_audio_format = (
+                                session_payload.get("input_audio_format") or input_format
+                            )
+                        else:
+                            self._input_audio_format = input_format
+                        if output_audio_type:
+                            self._output_audio_format = (
+                                session_payload.get("output_audio_format") or output_format
+                            )
+                        else:
+                            self._output_audio_format = output_format
                         output_payload = audio_payload.get("output")
                         output_voice = output_payload.get("voice") if isinstance(output_payload, dict) else None
                         logger.info(
@@ -2607,12 +3022,24 @@ class PhoneRealtimeBridge:
                                 "legacy_output_audio_format": session_payload.get("output_audio_format"),
                             },
                         )
-                        if not isinstance(output_payload, dict) or not output_voice:
-                            logger.error(
+                        if not isinstance(output_payload, dict):
+                            logger.warning(
                                 "AUDIO_OUTPUT_NOT_CONFIGURED",
                                 extra={
                                     "call_id": self.call_id,
-                                    "output_payload_present": isinstance(output_payload, dict),
+                                    "output_payload_present": False,
+                                    "output_voice": None,
+                                    "output_audio_type": output_audio_type,
+                                    "session_modalities": session_payload.get("modalities"),
+                                    "legacy_output_audio_format": session_payload.get("output_audio_format"),
+                                },
+                            )
+                        elif not output_voice:
+                            logger.warning(
+                                "AUDIO_OUTPUT_NOT_CONFIGURED",
+                                extra={
+                                    "call_id": self.call_id,
+                                    "output_payload_present": True,
                                     "output_voice": output_voice,
                                     "output_audio_type": output_audio_type,
                                     "session_modalities": session_payload.get("modalities"),
@@ -2718,6 +3145,12 @@ class PhoneRealtimeBridge:
                         cleaned = (text or "").strip()
                         if cleaned:
                             turn = self._pending_turn_number or self._turn_counter
+                            metrics = self._turn_metrics.setdefault(turn, {})
+                            speech_stopped_at = metrics.get("speech_stopped_at")
+                            if isinstance(speech_stopped_at, (int, float)):
+                                metrics["transcription_ready_ms"] = int(
+                                    (time.monotonic() - speech_stopped_at) * 1000
+                                )
                             self._write_convo_line("CALLER", cleaned, turn=turn)
                             self._has_caller_transcript = True
                             self._awaiting_first_user_turn = False
@@ -2731,6 +3164,8 @@ class PhoneRealtimeBridge:
                                     "content_index": payload.get("content_index"),
                                 },
                             )
+                            if self._call_graph_enabled:
+                                await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
                     except Exception:
                         logger.warning(
                             "Failed to persist caller transcript",
@@ -2881,12 +3316,10 @@ class PhoneRealtimeBridge:
                         extra={"call_id": self.call_id, "waiting_for_model": self._model_response_in_flight},
                     )
                     if self._pending_turn:
-                        self._turn_metrics.append(
-                            {
-                                "turn": self._pending_turn.get("turn"),
-                                "latency_ms": self._pending_turn.get("latency_ms"),
-                            }
-                        )
+                        turn_id = self._pending_turn.get("turn")
+                        if isinstance(turn_id, int):
+                            metrics = self._turn_metrics.setdefault(turn_id, {})
+                            metrics["latency_ms"] = self._pending_turn.get("latency_ms")
                         self._pending_turn = None
                     continue
 
@@ -2931,12 +3364,10 @@ class PhoneRealtimeBridge:
                         extra={"call_id": self.call_id, "waiting_for_model": self._model_response_in_flight},
                     )
                     if self._pending_turn:
-                        self._turn_metrics.append(
-                            {
-                                "turn": self._pending_turn.get("turn"),
-                                "latency_ms": self._pending_turn.get("latency_ms"),
-                            }
-                        )
+                        turn_id = self._pending_turn.get("turn")
+                        if isinstance(turn_id, int):
+                            metrics = self._turn_metrics.setdefault(turn_id, {})
+                            metrics["latency_ms"] = self._pending_turn.get("latency_ms")
                         self._pending_turn = None
                     continue
 
@@ -3045,8 +3476,19 @@ class PhoneRealtimeBridge:
                         )
                         self._model_response_in_flight = False
                         continue
-                    # stop loops so the call fails loudly instead of going silent
-                    raise RuntimeError(f"OpenAI realtime error: {payload}")
+                    if not self._openai_error_fallback_sent:
+                        self._openai_error_fallback_sent = True
+                        self._model_response_in_flight = False
+                        self._state = ConversationState.IDLE
+                        fallback_text = (
+                            "Sorry - one moment while I pull that up. What's the service address?"
+                        )
+                        await self._send_agent_text(openai_ws, fallback_text)
+                        log_call_event(
+                            self.call_id,
+                            "openai_error_fallback",
+                            {"error": error_payload},
+                        )
                     continue
 
                 logger.debug(

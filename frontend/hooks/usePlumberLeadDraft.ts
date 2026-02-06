@@ -6,6 +6,8 @@ export type PlumberLeadDraft = {
   serviceZip: string;
   afterHours: boolean;
   preferredContact: "sms" | "email";
+  coverageStart: string;
+  coverageEnd: string;
   createdAt?: string;
 };
 

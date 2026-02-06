@@ -10,6 +10,8 @@ export type PhoneAgentKnowledge = {
 export type PhoneAgentConfig = {
   id: number;
   language: string;
+  vertical_type?: string | null;
+  vertical_config_json?: Record<string, unknown> | null;
   voice_style?: string | null;
   greeting?: string | null;
   closing?: string | null;

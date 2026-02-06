@@ -391,6 +391,28 @@ class PhoneAgentConfigOut(PhoneAgentConfigBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PhoneAgentHoursUpdate(BaseModel):
+    opening_hour: Optional[time] = None
+    closing_hour: Optional[time] = None
+    timezone: Optional[str] = None
+
+
+class PlumberOnboardingRequest(BaseModel):
+    business_name: str
+    business_phone: str
+    service_zip: str
+    after_hours: bool
+    preferred_contact: str
+    opening_hour: Optional[time] = None
+    closing_hour: Optional[time] = None
+
+
+class PlumberOnboardingResponse(BaseModel):
+    ok: bool
+    business_id: int
+    phone_agent_config_id: int
+
+
 class PhoneKnowledgeEntryCreate(BaseModel):
     title: str
     content: str
@@ -440,6 +462,10 @@ class PhoneCallOut(BaseModel):
     outcome: Optional[str] = None
     summary: Optional[str] = None
     notes: Optional[str] = None
+    service_address: Optional[str] = None
+    issue_summary: Optional[str] = None
+    urgency: Optional[str] = None
+    after_hours: Optional[bool] = None
     recording_url: Optional[str] = None
     started_at: datetime
     ended_at: Optional[datetime] = None
@@ -471,6 +497,16 @@ class PhoneOrderCreate(BaseModel):
 class PhoneCallWithTranscriptOut(PhoneCallOut):
     transcript: Optional[PhoneTranscriptOut] = None
     orders: List[PhoneOrderOut] = Field(default_factory=list)
+
+
+class PhoneAnalyticsOverviewResponse(BaseModel):
+    range: Literal["7d", "30d"]
+    total_calls: int
+    missed_calls: int
+    completed_calls: int
+    emergency_calls: int
+    avg_duration_seconds: Optional[float] = None
+    recent_calls: List[PhoneCallOut] = Field(default_factory=list)
 
 
 class PhoneDebugSimulateCallRequest(BaseModel):

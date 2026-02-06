@@ -3,79 +3,92 @@ import { useMemo, useState } from "react";
 import { withProtectedPage } from "../../../components/ProtectedRoute";
 import PlumberCallList, { type PlumberCall } from "../../../components/plumbers/PlumberCallList";
 import PlumberLayout from "../../../components/plumbers/PlumberLayout";
-
-const allCalls: PlumberCall[] = [
-  {
-    id: "call-1",
-    summary: "Burst pipe in kitchen, needs same-day visit.",
-    zip: "94107",
-    time: "8:12 AM",
-    status: "emergency",
-    caller: "Unknown",
-  },
-  {
-    id: "call-2",
-    summary: "Follow-up on water heater quote.",
-    zip: "94016",
-    time: "9:03 AM",
-    status: "new",
-    caller: "Marie F.",
-  },
-  {
-    id: "call-3",
-    summary: "After-hours leak under sink, booked for tomorrow.",
-    zip: "94110",
-    time: "9:48 PM",
-    status: "after-hours",
-    caller: "Luis P.",
-  },
-  {
-    id: "call-4",
-    summary: "Robocall blocked before ringing.",
-    zip: "—",
-    time: "7:31 AM",
-    status: "spam",
-    caller: "Blocked",
-  },
-];
-
-const transcripts: Record<string, string[]> = {
-  "call-1": [
-    "Caller: My kitchen pipe burst and water is everywhere.",
-    "AI: I can dispatch emergency support now. What address should we send a tech to?",
-    "Caller: 91 Mission St, San Francisco.",
-  ],
-  "call-2": [
-    "Caller: Can I get a follow-up on the water heater estimate?",
-    "AI: Absolutely. I can schedule a visit or send your quote by SMS.",
-  ],
-  "call-3": [
-    "Caller: The sink is leaking again, but it can wait until morning.",
-    "AI: I booked you for the first available slot tomorrow.",
-  ],
-  "call-4": ["Call blocked by spam filter."],
-};
+import { usePlumberCallDetail, usePlumberCallsList } from "../../../hooks/usePlumberCalls";
 
 const filterOptions = [
   { value: "all", label: "All" },
-  { value: "new", label: "New" },
-  { value: "emergency", label: "Emergency" },
-  { value: "after-hours", label: "After-hours" },
-  { value: "spam", label: "Spam blocked" },
+  { value: "in_progress", label: "In progress" },
+  { value: "completed", label: "Completed" },
+  { value: "missed", label: "Missed" },
+  { value: "failed", label: "Failed" },
+  { value: "cancelled", label: "Cancelled" },
 ] as const;
 
 type FilterValue = (typeof filterOptions)[number]["value"];
 
 function PlumberCallsPage() {
   const [activeFilter, setActiveFilter] = useState<FilterValue>("all");
-  const [selectedCall, setSelectedCall] = useState<PlumberCall | null>(allCalls[0] ?? null);
+  const { calls, loading, error, refresh } = usePlumberCallsList({ limit: 50 });
+  const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const { call: callDetail, loading: detailLoading, error: detailError, refresh: refreshDetail } =
+    usePlumberCallDetail(selectedCallId);
 
   const filteredCalls = useMemo(() => {
     if (activeFilter === "all") {
-      return allCalls;
+      return calls;
     }
-    return allCalls.filter((call) => call.status === activeFilter);
-  }, [activeFilter]);
+    return calls.filter((call) => call.status === activeFilter);
+  }, [activeFilter, calls]);
+
+  const formattedCalls: PlumberCall[] = useMemo(
+    () =>
+      filteredCalls.map((call) => {
+        const startedAt = new Date(call.started_at);
+        const timeLabel = Number.isNaN(startedAt.getTime())
+          ? "Unknown"
+          : startedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        return {
+          id: call.id,
+          summary: call.issue_summary || call.summary || call.notes || "No summary yet.",
+          zip: "—",
+          time: timeLabel,
+          status: call.status,
+          caller: call.caller_name || call.caller_phone || "Unknown",
+        };
+      }),
+    [filteredCalls]
+  );
+
+  const detailStartedAt = callDetail?.started_at ? new Date(callDetail.started_at) : null;
+  const detailTimeLabel =
+    detailStartedAt && !Number.isNaN(detailStartedAt.getTime())
+      ? detailStartedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : "Unknown";
+  const summaryText = callDetail?.summary || callDetail?.transcript?.ai_summary || "No summary available.";
+  const callerName = callDetail?.caller_name || "Unknown";
+  const callerPhone = callDetail?.caller_phone || "Not provided";
+  const transcriptLines = useMemo(() => {
+    const segments = callDetail?.transcript?.segments;
+    if (Array.isArray(segments) && segments.length > 0) {
+      return segments.map((segment) => {
+        if (typeof segment?.text === "string") {
+          return segment.text as string;
+        }
+        if (typeof segment?.content === "string") {
+          return segment.content as string;
+        }
+        return JSON.stringify(segment);
+      });
+    }
+    const transcriptText = callDetail?.transcript?.transcript_text;
+    if (transcriptText) {
+      return transcriptText.split("\n").filter((line) => line.trim().length > 0);
+    }
+    return [];
+  }, [callDetail?.transcript?.segments, callDetail?.transcript?.transcript_text]);
+
+  const addressFromAnalysis = useMemo(() => {
+    const analysis = callDetail?.transcript?.analysis;
+    if (!analysis || typeof analysis !== "object") {
+      return null;
+    }
+    const candidate =
+      (analysis as Record<string, unknown>).service_address ||
+      (analysis as Record<string, unknown>).address ||
+      (analysis as Record<string, unknown>).location;
+    return typeof candidate === "string" ? candidate : null;
+  }, [callDetail?.transcript?.analysis]);
+  const serviceAddress = callDetail?.service_address || addressFromAnalysis;
 
   return (
     <div className="space-y-6">
@@ -100,7 +113,18 @@ function PlumberCallsPage() {
             ))}
           </div>
         </div>
-        <PlumberCallList calls={filteredCalls} selectedId={selectedCall?.id} onSelect={setSelectedCall} />
+        {loading ? (
+          <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">Loading calls…</div>
+        ) : error ? (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger space-y-2">
+            <p>{error}</p>
+            <button type="button" className="secondary text-xs" onClick={() => void refresh()}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <PlumberCallList calls={formattedCalls} selectedId={selectedCallId} onSelect={setSelectedCallId} />
+        )}
       </div>
 
       <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
@@ -109,27 +133,48 @@ function PlumberCallsPage() {
             <h3 className="text-lg font-semibold text-text">Transcript drawer</h3>
             <p className="text-sm text-muted">Select a call to review the AI summary and transcript.</p>
           </div>
-          {selectedCall ? (
-            <span className="app-pill app-pill--accent text-xs">{selectedCall.time}</span>
+          {callDetail ? (
+            <span className="app-pill app-pill--accent text-xs">{detailTimeLabel}</span>
           ) : null}
         </div>
-        {selectedCall ? (
+        {selectedCallId ? (
           <div className="rounded-2xl border border-border bg-surface-alt p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h4 className="text-base font-semibold text-text">{selectedCall.summary}</h4>
-                <p className="text-xs text-muted">Caller: {selectedCall.caller ?? "Unknown"} · Zip {selectedCall.zip}</p>
+                <h4 className="text-base font-semibold text-text">{summaryText}</h4>
+                <p className="text-xs text-muted">
+                  Caller: {callerName} · Phone {callerPhone}
+                </p>
+                <p className="text-xs text-muted">Address: {serviceAddress ?? "Not provided"}</p>
               </div>
-              <button type="button" className="btn-ghost text-xs" onClick={() => setSelectedCall(null)}>
+              <button type="button" className="btn-ghost text-xs" onClick={() => setSelectedCallId(null)}>
                 Close
               </button>
             </div>
             <div className="space-y-2">
-              {(transcripts[selectedCall.id] ?? []).map((line, index) => (
-                <div key={`${selectedCall.id}-${index}`} className="rounded-2xl border border-border bg-surface p-3 text-sm text-muted">
-                  {line}
+              {detailLoading ? (
+                <div className="rounded-2xl border border-border bg-surface p-3 text-sm text-muted">Loading details…</div>
+              ) : detailError ? (
+                <div className="rounded-2xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger space-y-2">
+                  <p>Could not load details.</p>
+                  <button type="button" className="secondary text-xs" onClick={() => void refreshDetail()}>
+                    Retry
+                  </button>
                 </div>
-              ))}
+              ) : transcriptLines.length > 0 ? (
+                transcriptLines.map((line, index) => (
+                  <div
+                    key={`${callDetail?.id ?? "call"}-${index}`}
+                    className="rounded-2xl border border-border bg-surface p-3 text-sm text-muted"
+                  >
+                    {line}
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-2xl border border-border bg-surface p-3 text-sm text-muted">
+                  No transcript available.
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="secondary">
