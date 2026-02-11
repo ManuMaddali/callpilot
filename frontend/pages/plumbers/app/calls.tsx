@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { useMemo, useState } from "react";
 
 import { withProtectedPage } from "../../../components/ProtectedRoute";
@@ -195,6 +196,6 @@ function PlumberCallsPage() {
   );
 }
 
-PlumberCallsPage.getLayout = (page) => <PlumberLayout>{page}</PlumberLayout>;
+PlumberCallsPage.getLayout = (page: ReactElement) => <PlumberLayout>{page}</PlumberLayout>;
 
 export default withProtectedPage(PlumberCallsPage, { allowIncompleteOnboarding: true });

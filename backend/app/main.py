@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.config import get_settings
+from app.config import get_settings, validate_production_settings
 from app.db import SessionLocal
 from app.logger import configure_observability
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -35,6 +35,7 @@ from app.routers import (
 def create_app() -> FastAPI:
     """Application factory for the FastAPI app."""
     settings = get_settings()
+    validate_production_settings(settings)
     configure_observability(settings)
 
     app = FastAPI(

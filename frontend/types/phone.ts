@@ -23,6 +23,11 @@ export type PhoneAgentConfig = {
   timezone?: string | null;
   order_notification_email?: string | null;
   order_webhook_url?: string | null;
+  activation_status?: "paused" | "test" | "active" | string | null;
+  test_allowlist?: string[] | null;
+  forward_to_number?: string | null;
+  not_active_message?: string | null;
+  is_disabled?: boolean | null;
   created_at: string;
   updated_at?: string | null;
 };

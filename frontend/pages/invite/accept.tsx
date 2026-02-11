@@ -1,0 +1,128 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/router";
+
+import { ApiError } from "../../hooks/useApi";
+import { useAuth } from "../../hooks/useAuth";
+
+function getGenericInviteError(status: number): string {
+  if (status === 429) return "Too many attempts. Try again in a minute.";
+  if (status >= 400 && status < 500) return "Invite link is invalid or expired.";
+  return "Something went wrong. Try again.";
+}
+
+export default function InviteAcceptPage() {
+  const router = useRouter();
+  const { acceptInvite, isAuthenticated, isLoading } = useAuth();
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const token = useMemo(() => {
+    const queryToken = router.query.token;
+    return typeof queryToken === "string" ? queryToken : "";
+  }, [router.query.token]);
+
+  const nextRoute = useMemo(() => {
+    const queryNext = router.query.next;
+    if (typeof queryNext === "string" && queryNext.startsWith("/")) {
+      return queryNext;
+    }
+    return "/plumbers/setup";
+  }, [router.query.next]);
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      void router.replace(nextRoute);
+    }
+  }, [isAuthenticated, isLoading, nextRoute, router]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    if (!token) {
+      setError("Invalid invite link.");
+      return;
+    }
+    if (password.length < 10) {
+      setError("Password must be at least 10 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await acceptInvite({ token, password, name: name || undefined });
+      void router.replace(nextRoute);
+    } catch (err) {
+      if (process.env.NODE_ENV === "development" && err instanceof Error) {
+        console.error("[invite/accept]", err instanceof ApiError ? err.message : err.message);
+      }
+      const message =
+        err instanceof ApiError
+          ? getGenericInviteError(err.status)
+          : "Something went wrong. Try again.";
+      setError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-bg px-4 py-10">
+      <div className="card w-full max-w-lg space-y-6">
+        <div className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold text-text">Create your account</h1>
+          <p className="muted">Use your invite to activate the plumber workspace.</p>
+        </div>
+        {!token ? (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger text-center">
+            Invalid invite link.
+          </div>
+        ) : (
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            <div className="space-y-2">
+              <label htmlFor="name">Your name (optional)</label>
+              <input
+                id="name"
+                type="text"
+                placeholder="Taylor Gomez"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                minLength={10}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="confirmPassword">Confirm password</label>
+              <input
+                id="confirmPassword"
+                type="password"
+                minLength={10}
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                required
+              />
+            </div>
+            {error && <p className="text-sm text-danger">{error}</p>}
+            <button type="submit" disabled={submitting} className="w-full">
+              {submitting ? "Creating account…" : "Create account"}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -76,6 +76,16 @@ class Settings(BaseSettings):
     RATE_LIMIT_REQUESTS: int = Field(default=120, description="Number of requests allowed per window.")
     RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, description="Window size in seconds.")
     RATE_LIMIT_REDIS_URL: str | None = Field(default=None, description="Redis connection string for rate limiting.")
+    RATE_LIMIT_TWILIO_INBOUND_PER_MIN: int = Field(default=60, description="Twilio inbound webhook rate per IP.")
+    RATE_LIMIT_TWILIO_STATUS_PER_MIN: int = Field(default=120, description="Twilio status webhook rate per IP.")
+    RATE_LIMIT_TWILIO_STATUS_GLOBAL_PER_MIN: int = Field(default=300, description="Twilio status global rate.")
+    RATE_LIMIT_WS_PER_MIN: int = Field(default=30, description="Realtime WS rate per IP.")
+    RATE_LIMIT_WS_PER_CALL_PER_MIN: int = Field(default=15, description="Realtime WS rate per call_id.")
+    RATE_LIMIT_PLUMBER_PER_MIN: int = Field(default=120, description="Plumber UI API rate per IP.")
+    TRUST_PROXY_HEADERS: bool = Field(
+        default=False,
+        description="Trust X-Forwarded-* headers for client IP resolution.",
+    )
 
     SENTRY_DSN: str | None = Field(default=None, description="Sentry DSN for error reporting.")
     SENTRY_ENVIRONMENT: str | None = Field(default=None, description="Sentry environment label.")
@@ -96,6 +106,34 @@ class Settings(BaseSettings):
     )
     TWILIO_ACCOUNT_SID: str | None = Field(default=None, description="Primary Twilio account SID.")
     TWILIO_AUTH_TOKEN: str | None = Field(default=None, description="Auth token used for Twilio signature validation.")
+    TWILIO_VALIDATE_SIGNATURES: bool = Field(
+        default=True,
+        description="Require Twilio webhook signature validation (forced on in production).",
+    )
+    TWILIO_PUBLIC_BASE_URL: str | None = Field(
+        default=None,
+        description="Public base URL used to validate Twilio webhook signatures.",
+    )
+    PHONE_REALTIME_WS_TOKEN_TTL_SECONDS: int = Field(
+        default=120,
+        description="TTL in seconds for Twilio Media Streams WebSocket auth tokens.",
+    )
+    PLUMBER_AI_KILL_SWITCH: bool = Field(
+        default=False,
+        description="Disable plumber AI answering globally.",
+    )
+    PLUMBER_ALERT_THRESHOLD: int = Field(
+        default=20,
+        description="Alert threshold for plumber AI failures per window.",
+    )
+    PLUMBER_ALERT_WINDOW_SECONDS: int = Field(
+        default=300,
+        description="Alert aggregation window in seconds.",
+    )
+    PLUMBER_ALERT_DEDUP_SECONDS: int = Field(
+        default=300,
+        description="Alert deduplication window in seconds.",
+    )
     TWILIO_PHONE_NUMBER: str | None = Field(
         default=None,
         description="Default Twilio phone number used for shared inbound flows.",
@@ -201,6 +239,10 @@ class Settings(BaseSettings):
         default=True,
         description="When ENV=local, automatically grant all feature flags regardless of subscription plan.",
     )
+    PLUMBER_ALLOWLIST_ENABLED: bool = Field(
+        default=False,
+        description="Enable plumber-only route allowlist middleware.",
+    )
 
     @property
     def alembic_url(self) -> str:
@@ -255,4 +297,26 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return a cached Settings instance."""
     return Settings()
+
+
+def validate_production_settings(settings: Settings) -> None:
+    if not settings.is_production:
+        return
+    errors: list[str] = []
+    if not settings.SECRET_KEY or settings.SECRET_KEY == "change-me-in-production" or len(settings.SECRET_KEY) < 32:
+        errors.append("SECRET_KEY")
+    if not settings.TWILIO_ACCOUNT_SID:
+        errors.append("TWILIO_ACCOUNT_SID")
+    if not settings.TWILIO_AUTH_TOKEN:
+        errors.append("TWILIO_AUTH_TOKEN")
+    if not settings.OPENAI_API_KEY:
+        errors.append("OPENAI_API_KEY")
+    if not settings.TWILIO_PUBLIC_BASE_URL:
+        errors.append("TWILIO_PUBLIC_BASE_URL")
+    if not settings.RATE_LIMIT_REDIS_URL:
+        errors.append("RATE_LIMIT_REDIS_URL")
+    if not settings.ENABLE_RATE_LIMITING:
+        errors.append("ENABLE_RATE_LIMITING")
+    if errors:
+        raise RuntimeError(f"Missing or insecure production settings: {', '.join(sorted(errors))}")
 

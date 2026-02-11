@@ -28,11 +28,11 @@ RUN pip install --upgrade pip setuptools wheel
 COPY . .
 RUN pip install --no-cache-dir .
 
-ENV APP_MODULE=app.main:app \
+ENV APP_MODULE=app.main_plumber:app \
     GUNICORN_CONF=/app/gunicorn_conf.py \
     HOST=0.0.0.0 \
     PORT=8000
 
 EXPOSE 8000
 
-CMD ["/bin/sh", "-c", "alembic upgrade head && exec gunicorn -c /app/gunicorn_conf.py app.main:app"]
+CMD ["/bin/sh", "-c", "alembic upgrade head && exec gunicorn -c /app/gunicorn_conf.py app.main_plumber:app"]

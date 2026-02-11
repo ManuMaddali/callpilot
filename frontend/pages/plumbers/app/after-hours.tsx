@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { withProtectedPage } from "../../../components/ProtectedRoute";
 import PlumberLayout from "../../../components/plumbers/PlumberLayout";
 import PlumberStatTile from "../../../components/plumbers/PlumberStatTile";
@@ -61,6 +62,6 @@ function PlumberAfterHoursPage() {
   );
 }
 
-PlumberAfterHoursPage.getLayout = (page) => <PlumberLayout>{page}</PlumberLayout>;
+PlumberAfterHoursPage.getLayout = (page: ReactElement) => <PlumberLayout>{page}</PlumberLayout>;
 
 export default withProtectedPage(PlumberAfterHoursPage, { allowIncompleteOnboarding: true });

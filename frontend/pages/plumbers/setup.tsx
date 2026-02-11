@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactElement } from "react";
 import { useEffect, useState } from "react";
 
 import MarketingLayout from "../../components/plumbers/MarketingLayout";
@@ -50,7 +50,7 @@ export default function PlumberSetupPage() {
       void router.push("/plumbers/activate");
       return;
     }
-    void router.push("/signup?next=/plumbers/activate");
+    void router.push("/login?next=/plumbers/setup&message=invite_required");
   };
 
   return (
@@ -184,9 +184,12 @@ export default function PlumberSetupPage() {
           </Link>
           .
         </div>
+        <div className="rounded-2xl border border-border bg-surface-alt p-5 text-sm text-muted">
+          Invite required. Check your email for an invite link.
+        </div>
       </div>
     </MarketingLayout>
   );
 }
 
-PlumberSetupPage.getLayout = (page) => page;
+PlumberSetupPage.getLayout = (page: ReactElement) => page;

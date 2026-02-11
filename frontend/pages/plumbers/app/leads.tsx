@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { withProtectedPage } from "../../../components/ProtectedRoute";
 import PlumberLayout from "../../../components/plumbers/PlumberLayout";
 import PlumberStatTile from "../../../components/plumbers/PlumberStatTile";
@@ -77,6 +78,6 @@ function PlumberLeadsPage() {
   );
 }
 
-PlumberLeadsPage.getLayout = (page) => <PlumberLayout>{page}</PlumberLayout>;
+PlumberLeadsPage.getLayout = (page: ReactElement) => <PlumberLayout>{page}</PlumberLayout>;
 
 export default withProtectedPage(PlumberLeadsPage, { allowIncompleteOnboarding: true });

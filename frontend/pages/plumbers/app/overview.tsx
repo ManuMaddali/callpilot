@@ -1,79 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactElement, useMemo } from "react";
 import { useRouter } from "next/router";
 
 import { withProtectedPage } from "../../../components/ProtectedRoute";
 import PlumberLayout from "../../../components/plumbers/PlumberLayout";
 import PlumberSetupChecklist from "../../../components/plumbers/PlumberSetupChecklist";
-import { ApiError, useApi } from "../../../hooks/useApi";
 import { useOnboardingStatus } from "../../../hooks/useOnboardingStatus";
-import { type PlumberCallListItem } from "../../../hooks/usePlumberCalls";
-
-type OverviewRange = "7d" | "30d";
-
-type PhoneAnalyticsOverview = {
-  range: OverviewRange;
-  total_calls: number;
-  missed_calls: number;
-  completed_calls: number;
-  emergency_calls: number;
-  avg_duration_seconds: number | null;
-  recent_calls: PlumberCallListItem[];
-};
+import { usePlumberCallsList } from "../../../hooks/usePlumberCalls";
 
 function PlumberOverviewPage() {
   const router = useRouter();
-  const api = useApi();
   const { status } = useOnboardingStatus({ enabled: true });
-  const [range, setRange] = useState<OverviewRange>("7d");
-  const [overview, setOverview] = useState<PhoneAnalyticsOverview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { calls: recentCalls, loading, error } = usePlumberCallsList({ limit: 50 });
 
-  useEffect(() => {
-    let isActive = true;
-
-    const loadOverview = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await api.get<PhoneAnalyticsOverview>(`/phone/analytics/overview?range=${range}`);
-        if (!isActive) {
-          return;
-        }
-        setOverview(response ?? null);
-      } catch (err) {
-        if (!isActive) {
-          return;
-        }
-        const message =
-          err instanceof ApiError && err.status === 401
-            ? "Your session expired. Please log in again."
-            : err instanceof Error
-            ? err.message
-            : "Unable to load overview.";
-        setError(message);
-        setOverview(null);
-      } finally {
-        if (isActive) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void loadOverview();
-
-    return () => {
-      isActive = false;
-    };
-  }, [api, range]);
-
-  const totalCalls = overview?.total_calls ?? 0;
-  const completedCalls = overview?.completed_calls ?? 0;
-  const missedCalls = overview?.missed_calls ?? 0;
-  const emergencyCalls = overview?.emergency_calls ?? 0;
-  const avgDurationSeconds = overview?.avg_duration_seconds ?? null;
-  const recentCalls = overview?.recent_calls ?? [];
-  const rangeLabel = range === "7d" ? "Last 7 days" : "Last 30 days";
+  const totalCalls = recentCalls.length;
+  const completedCalls = recentCalls.filter((call) => call.status === "completed").length;
+  const missedCalls = recentCalls.filter((call) => call.status === "missed").length;
+  const emergencyCalls = recentCalls.filter((call) => call.urgency === "emergency").length;
+  const durations = recentCalls
+    .map((call) => call.duration_seconds)
+    .filter((value): value is number => typeof value === "number");
+  const avgDurationSeconds = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : null;
+  const rangeLabel = "Recent calls (last 50)";
 
   const formatDuration = (seconds: number | null) => {
     if (!seconds || seconds <= 0) {
@@ -116,20 +63,20 @@ function PlumberOverviewPage() {
     return actions;
   }, [recentCalls]);
 
-  const checklistItems = useMemo(() => {
+  const checklistItems = useMemo((): Array<{ id: string; label: string; description: string; status: "complete" | "in-progress" | "pending" }> => {
     const isComplete = Boolean(status?.onboarding_complete);
     return [
       {
         id: "profile",
         label: "Confirm service area",
         description: "Zip codes and primary neighborhoods.",
-        status: isComplete ? "complete" : "complete",
+        status: "complete",
       },
       {
         id: "hours",
         label: "Set coverage hours",
         description: "Weekdays + after-hours routing.",
-        status: isComplete ? "complete" : "complete",
+        status: "complete",
       },
       {
         id: "script",
@@ -230,24 +177,12 @@ function PlumberOverviewPage() {
           <p className="text-sm font-semibold text-text">Overview metrics</p>
           <p className="text-xs text-muted">{rangeLabel}</p>
         </div>
-        <div className="flex items-center gap-2">
-          {(["7d", "30d"] as OverviewRange[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`app-pill text-xs ${
-                range === option ? "app-pill--accent" : "bg-surface text-muted"
-              }`}
-              onClick={() => setRange(option)}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
       </div>
 
       {error ? (
-        <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">{error}</div>
+        <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
+          {typeof error === "string" ? error : "Unable to load calls."}
+        </div>
       ) : null}
 
       {showChecklist ? (
@@ -268,7 +203,7 @@ function PlumberOverviewPage() {
               <h2 className="text-lg font-semibold text-text">Jobs &amp; Calls</h2>
               <p className="text-sm text-muted">Dispatch and follow-ups that drive revenue.</p>
             </div>
-            <span className="app-pill app-pill--accent text-xs">{range}</span>
+            <span className="app-pill app-pill--accent text-xs">Recent</span>
           </div>
           <div className="space-y-3">
             {loading ? (
@@ -365,6 +300,6 @@ function PlumberOverviewPage() {
   );
 }
 
-PlumberOverviewPage.getLayout = (page) => <PlumberLayout>{page}</PlumberLayout>;
+PlumberOverviewPage.getLayout = (page: ReactElement) => <PlumberLayout>{page}</PlumberLayout>;
 
 export default withProtectedPage(PlumberOverviewPage, { allowIncompleteOnboarding: true });

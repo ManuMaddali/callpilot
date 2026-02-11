@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     command: >
-      bash -c "alembic upgrade head && gunicorn -c /app/gunicorn_conf.py app.main:app"
+      bash -c "alembic upgrade head && gunicorn -c /app/gunicorn_conf.py app.main_plumber:app"
     env_file:
       - .env
     environment:

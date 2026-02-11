@@ -20,6 +20,11 @@ from app.services.call_state import (
 )
 
 LLM_TIMEOUT_S = 1.5
+ADDRESS_MISSING_FIELDS = {
+    "service_address_line1",
+    "service_address_postal_code",
+    "service_address_confirm",
+}
 
 EMERGENCY_KEYWORDS = {
     "plumber": [
@@ -219,6 +224,11 @@ class PlumberCallGraph:
             )
 
         missing_fields = compute_missing_fields(state, state.urgency)
+        tool_events = _coerce_tool_events(state.tool_events)
+        if any(field in ADDRESS_MISSING_FIELDS for field in missing_fields):
+            if self._address_already_captured(tool_events):
+                missing_fields = [field for field in missing_fields if field not in ADDRESS_MISSING_FIELDS]
+                state = self.merge_state_node(state, {"address_confirmed": True})
         state = self.merge_state_node(state, {"missing_fields": missing_fields})
 
         state = self.merge_state_node(
@@ -840,7 +850,7 @@ class PlumberCallGraph:
 
     def _chat_json(self, system_prompt: str, user_payload: str) -> Dict[str, Any]:
         try:
-            client = OpenAI(api_key=get_settings().OPENAI_API_KEY, timeout=LLM_TIMEOUT_S)
+            client = OpenAI(api_key=get_settings().OPENAI_API_KEY, timeout=LLM_TIMEOUT_S, max_retries=0)
             completion = client.chat.completions.create(
                 model=self.model,
                 messages=[
@@ -880,6 +890,8 @@ class PlumberCallGraph:
             return False
         if not self.llm_enabled:
             return False
+        if self._pricing_question(cleaned):
+            return False
         if self._is_confirmation(cleaned) or self._is_negative_response(cleaned) or self._is_end_call_intent(cleaned):
             return False
         lowered = cleaned.lower()
@@ -905,45 +917,71 @@ class PlumberCallGraph:
         return False
 
     def _is_end_call_intent(self, text: str) -> bool:
-        cleaned = (text or "").strip().lower()
-        if not cleaned:
+        normalized = _normalize_intent_text(text)
+        if not normalized:
             return False
-        phrases = [
+        words = normalized.split()
+        strong_phrases = [
             "no",
             "nope",
-            "that's it",
-            "thats it",
-            "that's all",
-            "thats all",
+            "that s it",
+            "that s all",
             "nothing else",
             "all set",
-            "we're good",
-            "we are good",
-            "bye",
-            "thank you",
-            "thanks",
-        ]
-        return any(phrase == cleaned or cleaned.startswith(phrase) for phrase in phrases)
-
-    def _is_hard_end_intent(self, text: str) -> bool:
-        cleaned = (text or "").strip().lower()
-        if not cleaned:
-            return False
-        phrases = [
-            "that's it",
-            "thats it",
-            "that's all",
-            "thats all",
-            "nothing else",
-            "all set",
-            "we're good",
+            "we re good",
             "we are good",
             "bye",
             "goodbye",
-            "thank you",
-            "thanks",
+            "hang up",
         ]
-        return any(phrase == cleaned or cleaned.startswith(phrase) for phrase in phrases)
+        if any(_contains_phrase(normalized, phrase) for phrase in strong_phrases):
+            return True
+        if ("thank you" in normalized or "thanks" in normalized) and len(words) <= 5:
+            return True
+        return False
+
+    def _is_hard_end_intent(self, text: str) -> bool:
+        normalized = _normalize_intent_text(text)
+        if not normalized:
+            return False
+        words = normalized.split()
+        strong_phrases = [
+            "that s it",
+            "that s all",
+            "nothing else",
+            "all set",
+            "we re good",
+            "we are good",
+            "bye",
+            "goodbye",
+            "hang up",
+        ]
+        if any(_contains_phrase(normalized, phrase) for phrase in strong_phrases):
+            return True
+        if ("thank you" in normalized or "thanks" in normalized) and len(words) <= 4:
+            return True
+        return False
+
+    def _address_already_captured(self, tool_events: List[Dict[str, Any]]) -> bool:
+        for event in tool_events:
+            if not isinstance(event, dict):
+                continue
+            if event.get("status") == "error":
+                continue
+            payload = event.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            name = str(event.get("name") or "").strip().lower()
+            if name == "save_job_intake":
+                if any(payload.get(key) for key in ("service_address", "address_line1", "postal_code")):
+                    return True
+            elif name == "create_service_request":
+                if payload.get("address"):
+                    return True
+            elif name == "capture_lead":
+                if payload.get("address"):
+                    return True
+        return False
 
     def _state_brief(self, state: CallState) -> Dict[str, Any]:
         address = state.service_address
@@ -1129,6 +1167,12 @@ def _coerce_tool_events(events: Any) -> List[Dict[str, Any]]:
     for event in events:
         if isinstance(event, dict):
             cleaned.append(event)
+            continue
+        model_dump = getattr(event, "model_dump", None)
+        if callable(model_dump):
+            dumped = model_dump()
+            if isinstance(dumped, dict):
+                cleaned.append(dumped)
     return cleaned
 
 
@@ -1166,3 +1210,18 @@ def _clean_address_text(text: str) -> str:
     cleaned = re.sub(r"^(it is|it's|its)\s+", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"^(the\s+)?service\s+address\s+is\s+", "", cleaned, flags=re.IGNORECASE)
     return cleaned.strip()
+
+
+def _normalize_intent_text(text: str) -> str:
+    lowered = (text or "").strip().lower()
+    lowered = re.sub(r"[^a-z0-9]+", " ", lowered)
+    return " ".join(lowered.split())
+
+
+def _contains_phrase(normalized_text: str, phrase: str) -> bool:
+    phrase = (phrase or "").strip().lower()
+    if not normalized_text or not phrase:
+        return False
+    padded = f" {normalized_text} "
+    target = f" {phrase} "
+    return target in padded

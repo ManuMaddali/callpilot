@@ -36,6 +36,14 @@ class LoginRequest(BaseModel):
     password: str = Field(..., description="Plaintext password")
 
 
+class InviteAcceptRequest(BaseModel):
+    """Request body for accepting an invite-only signup."""
+
+    token: str = Field(..., description="Opaque invite token")
+    password: str = Field(..., min_length=10, description="Plaintext password")
+    name: Optional[str] = Field(None, description="Optional display name")
+
+
 class UserResponse(BaseModel):
     """Basic user details exposed via the API."""
 
@@ -375,6 +383,11 @@ class PhoneAgentConfigBase(BaseModel):
     timezone: Optional[str] = None
     order_notification_email: Optional[str] = None
     order_webhook_url: Optional[str] = None
+    activation_status: Optional[str] = "paused"
+    test_allowlist: Optional[List[str]] = None
+    forward_to_number: Optional[str] = None
+    not_active_message: Optional[str] = None
+    is_disabled: Optional[bool] = None
 
 
 class PhoneAgentConfigCreate(PhoneAgentConfigBase):
@@ -395,6 +408,14 @@ class PhoneAgentHoursUpdate(BaseModel):
     opening_hour: Optional[time] = None
     closing_hour: Optional[time] = None
     timezone: Optional[str] = None
+
+
+class PhoneAgentActivationUpdate(BaseModel):
+    activation_status: Optional[str] = None
+    test_allowlist: Optional[List[str]] = None
+    forward_to_number: Optional[str] = None
+    not_active_message: Optional[str] = None
+    is_disabled: Optional[bool] = None
 
 
 class PlumberOnboardingRequest(BaseModel):

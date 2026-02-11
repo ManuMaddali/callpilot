@@ -372,7 +372,7 @@ export function SocialWorkspace() {
   useEffect(() => {
     const pending = Object.values(videosByIdea).filter(
       (video): video is SocialVideo =>
-        Boolean(video) && (video.status === "queued" || video.status === "rendering"),
+        video != null && (video.status === "queued" || video.status === "rendering"),
     );
     if (pending.length === 0) {
       return;

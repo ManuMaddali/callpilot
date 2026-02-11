@@ -20,6 +20,9 @@ export default function LoginPage() {
     return "/dashboard";
   }, [router.query.next]);
 
+  const isPlumberFunnel = nextRoute.startsWith("/plumbers");
+  const inviteMessage = typeof router.query.message === "string" && router.query.message === "invite_required";
+
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
       void router.replace(nextRoute);
@@ -75,11 +78,20 @@ export default function LoginPage() {
         {isAuthenticated && <p className="muted text-center text-sm">Redirecting…</p>}
         {!isAuthenticated && (
           <p className="muted text-center text-xs">
-            Don&apos;t have an account?{" "}
-            <Link href="/signup" className="text-accent font-medium">
-              Sign up
-            </Link>
+            {isPlumberFunnel ? (
+              <>Got an invite? Use the link we sent you.</>
+            ) : (
+              <>
+                Don&apos;t have an account?{" "}
+                <Link href="/signup" className="text-accent font-medium">
+                  Sign up
+                </Link>
+              </>
+            )}
           </p>
+        )}
+        {inviteMessage && !isAuthenticated && (
+          <p className="text-center text-sm text-muted">Invite required. Check your email for an invite link.</p>
         )}
       </div>
     </div>

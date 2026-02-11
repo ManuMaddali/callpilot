@@ -53,6 +53,18 @@ uvicorn app.main:app --reload --port 8000
 
 API base path: `http://127.0.0.1:8000/api/v1`. Health check: `http://127.0.0.1:8000/health`.
 
+## Production hardening (plumber-only)
+
+Required env vars in production:
+- `SECRET_KEY` (>=32 chars, non-default)
+- `TWILIO_ACCOUNT_SID`
+- `TWILIO_AUTH_TOKEN`
+- `TWILIO_PUBLIC_BASE_URL`
+- `OPENAI_API_KEY`
+- `RATE_LIMIT_REDIS_URL`
+- `ENABLE_RATE_LIMITING=true`
+- `PLUMBER_ALLOWLIST_ENABLED=true` (for `app.main_plumber:app`)
+
 ### Make targets
 
 From repo root:

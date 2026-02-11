@@ -432,6 +432,41 @@ class Membership(Base):
     business: Mapped["Business"] = relationship(back_populates="memberships")
 
 
+class AuthInvite(Base):
+    """Invite-only signup token for plumber accounts."""
+
+    __tablename__ = "auth_invites"
+    __table_args__ = (
+        Index("ix_auth_invites_token_hash", "token_hash"),
+        Index("ix_auth_invites_email", "email"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    business_id: Mapped[int] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    role: Mapped[str] = mapped_column(String(50), nullable=False, default="owner", server_default="owner")
+    vertical_type: Mapped[str] = mapped_column(String(50), nullable=False, default="plumber", server_default="plumber")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    used_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    business: Mapped["Business"] = relationship()
+    used_by_user: Mapped[Optional["User"]] = relationship()
+
+
 class Review(Base):
     """Customer review associated with a business."""
 
@@ -809,6 +844,21 @@ class PhoneAgentConfig(Base):
     order_notification_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     order_webhook_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     twilio_phone_number: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    activation_status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="paused",
+        server_default="paused",
+    )
+    test_allowlist_json: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    forward_to_number: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    not_active_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_disabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="0",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

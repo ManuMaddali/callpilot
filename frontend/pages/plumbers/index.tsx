@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactElement } from "react";
 
 import MarketingLayout from "../../components/plumbers/MarketingLayout";
 import PlumberAudioDemo from "../../components/plumbers/PlumberAudioDemo";
@@ -75,7 +76,7 @@ export default function PlumbersLandingPage() {
         { href: "#faq", label: "FAQ" },
       ]}
       ctaSlot={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col items-start gap-2 md:flex-row md:items-center">
           <Link href="/login" className="app-login hidden md:inline-flex">
             Log in
           </Link>
@@ -84,6 +85,7 @@ export default function PlumbersLandingPage() {
               Start setup
             </button>
           </Link>
+          <span className="text-xs text-muted md:ml-2">Invite required to create an account.</span>
         </div>
       }
     >
@@ -262,10 +264,11 @@ export default function PlumbersLandingPage() {
               </button>
             </Link>
           </div>
+          <p className="text-xs text-muted">Got an invite? Use the link we sent you.</p>
         </section>
       </div>
     </MarketingLayout>
   );
 }
 
-PlumbersLandingPage.getLayout = (page) => page;
+PlumbersLandingPage.getLayout = (page: ReactElement) => page;

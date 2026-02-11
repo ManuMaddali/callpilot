@@ -837,6 +837,9 @@ function PhonePage() {
             </div>
             <div>
               <label htmlFor="agentInstructions">Additional instructions</label>
+              <p className="muted text-xs">
+                Do not paste passwords, API keys, or secrets. This text may be read to callers.
+              </p>
               <textarea
                 id="agentInstructions"
                 rows={3}
@@ -1016,6 +1019,9 @@ function PhonePage() {
             </div>
             <div>
               <label htmlFor="knowledgeContent">Content</label>
+              <p className="muted text-xs">
+                Avoid secrets or internal-only details. This content may be spoken to callers.
+              </p>
               <textarea
                 id="knowledgeContent"
                 rows={3}

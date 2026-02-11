@@ -1,5 +1,6 @@
 import { useRouter } from "next/router";
-import { useEffect } from "react";
+import type { ComponentType, ReactElement } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import MarketingLayout from "../../components/plumbers/MarketingLayout";
 import { withProtectedPage } from "../../components/ProtectedRoute";
@@ -10,34 +11,57 @@ function PlumberActivatePage() {
   const router = useRouter();
   const api = useApi();
   const { draft, loading, clearDraft } = usePlumberLeadDraft();
+  const [isProvisioning, setIsProvisioning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasStartedProvisioning = useRef(false);
 
   useEffect(() => {
     if (loading) {
       return;
     }
-    if (!draft) {
+    if (!draft && !hasStartedProvisioning.current) {
       void router.replace("/plumbers/setup");
       return;
     }
+    if (!draft || hasStartedProvisioning.current) {
+      return;
+    }
+    hasStartedProvisioning.current = true;
+    let cancelled = false;
+    setError(null);
     const persistOnboarding = async () => {
-      await api.put("/plumbers/onboarding", {
-        business_name: draft.businessName,
-        business_phone: draft.businessPhone,
-        service_zip: draft.serviceZip,
-        after_hours: draft.afterHours,
-        preferred_contact: draft.preferredContact,
-        opening_hour: draft.coverageStart,
-        closing_hour: draft.coverageEnd,
-      });
+      try {
+        await api.put("/plumbers/onboarding", {
+          business_name: draft.businessName,
+          business_phone: draft.businessPhone,
+          service_zip: draft.serviceZip,
+          after_hours: draft.afterHours,
+          preferred_contact: draft.preferredContact,
+          opening_hour: draft.coverageStart,
+          closing_hour: draft.coverageEnd,
+        });
+        if (cancelled) {
+          return;
+        }
+        clearDraft();
+        await router.replace("/plumbers/app/overview");
+      } catch (_err) {
+        if (cancelled) {
+          return;
+        }
+        setError("We couldn't finish setup. Please try again.");
+        setIsProvisioning(false);
+      }
     };
 
     const timer = window.setTimeout(() => {
-      void persistOnboarding().finally(() => {
-        clearDraft();
-        void router.replace("/plumbers/app/overview");
-      });
+      setIsProvisioning(true);
+      void persistOnboarding();
     }, 1400);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [api, clearDraft, draft, loading, router]);
 
   return (
@@ -51,6 +75,7 @@ function PlumberActivatePage() {
           <p className="text-sm text-muted">
             We&apos;re building your plumber workspace, configuring call flows, and prepping your onboarding checklist.
           </p>
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
           <div className="space-y-2">
             <div className="h-2 w-full rounded-full bg-border/60" />
             <div className="h-2 w-4/5 rounded-full bg-border/60" />
@@ -64,7 +89,6 @@ function PlumberActivatePage() {
 }
 
 const ProtectedPlumberActivatePage = withProtectedPage(PlumberActivatePage, { allowIncompleteOnboarding: true });
-
-ProtectedPlumberActivatePage.getLayout = (page) => page;
+(ProtectedPlumberActivatePage as ComponentType<unknown> & { getLayout?: (page: ReactElement) => ReactElement }).getLayout = (page: ReactElement) => page;
 
 export default ProtectedPlumberActivatePage;

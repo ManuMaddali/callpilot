@@ -17,6 +17,7 @@ from app.schemas import (
     PhoneAgentConfigOut,
     PhoneAgentHoursUpdate,
     PhoneAgentKnowledge,
+    PhoneAgentActivationUpdate,
   PhoneAnalyticsOverviewResponse,
     PhoneCallOut,
     PhoneCallWithTranscriptOut,
@@ -42,6 +43,7 @@ from app.services.phone_agent import (
     upsert_phone_agent_config,
 )
 from app.services.plumber_safe_fields import extract_plumber_safe_fields
+from app.services.twilio_phone import normalize_phone_number
 
 router = APIRouter(prefix="/phone", tags=["phone"], dependencies=[Depends(require_phone_feature)])
 
@@ -100,6 +102,65 @@ def update_phone_agent(
 ) -> PhoneAgentConfigOut:
     _ = current_user
     config = upsert_phone_agent_config(db, current_business, payload)
+    return _serialize_config(config)
+
+
+@router.patch("/agent/activation", response_model=PhoneAgentConfigOut)
+def update_phone_agent_activation(
+    payload: PhoneAgentActivationUpdate,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> PhoneAgentConfigOut:
+    _ = current_user
+    config = get_or_create_phone_agent_config(db, current_business)
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one activation field must be provided.",
+        )
+    if "activation_status" in updates:
+        activation_status = (updates.get("activation_status") or "").strip().lower()
+        if activation_status not in {"paused", "test", "active"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="activation_status must be paused, test, or active.",
+            )
+        config.activation_status = activation_status
+    if "test_allowlist" in updates:
+        raw_allowlist = updates.get("test_allowlist") or []
+        if not isinstance(raw_allowlist, list):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="test_allowlist must be a list.")
+        normalized_allowlist = []
+        for raw in raw_allowlist:
+            normalized = normalize_phone_number(raw)
+            if not normalized:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="test_allowlist must contain valid E.164 numbers.",
+                )
+            normalized_allowlist.append(normalized)
+        config.test_allowlist_json = normalized_allowlist
+    if "forward_to_number" in updates:
+        forward_to = updates.get("forward_to_number")
+        if forward_to:
+            normalized_forward = normalize_phone_number(forward_to)
+            if not normalized_forward:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="forward_to_number must be a valid E.164 number.",
+                )
+            config.forward_to_number = normalized_forward
+        else:
+            config.forward_to_number = None
+    if "not_active_message" in updates:
+        config.not_active_message = updates.get("not_active_message")
+    if "is_disabled" in updates:
+        config.is_disabled = bool(updates.get("is_disabled"))
+    db.add(config)
+    db.commit()
+    db.refresh(config)
     return _serialize_config(config)
 
 
@@ -321,6 +382,8 @@ def _serialize_config(config: PhoneAgentConfig) -> PhoneAgentConfigOut:
         {
             "id": config.id,
             "language": config.language,
+            "vertical_type": config.vertical_type,
+            "vertical_config_json": config.vertical_config_json,
             "voice_style": config.voice_style,
             "greeting": config.greeting,
             "closing": config.closing,
@@ -332,6 +395,11 @@ def _serialize_config(config: PhoneAgentConfig) -> PhoneAgentConfigOut:
             "timezone": config.timezone,
             "order_notification_email": config.order_notification_email,
             "order_webhook_url": config.order_webhook_url,
+            "activation_status": config.activation_status,
+            "test_allowlist": config.test_allowlist_json,
+            "forward_to_number": config.forward_to_number,
+            "not_active_message": config.not_active_message,
+            "is_disabled": config.is_disabled,
             "created_at": config.created_at,
             "updated_at": config.updated_at,
         }

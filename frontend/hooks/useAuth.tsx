@@ -51,6 +51,7 @@ type AuthContextValue = {
   isLoading: boolean;
   signup: (payload: SignupPayload) => Promise<AuthResponse>;
   login: (email: string, password: string) => Promise<AuthResponse>;
+  acceptInvite: (payload: { token: string; password: string; name?: string }) => Promise<AuthResponse>;
   logout: () => void;
   refresh: () => Promise<void>;
 };
@@ -167,6 +168,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [api, persistAuthPayload]
   );
 
+  const acceptInvite = useCallback(
+    async (payload: { token: string; password: string; name?: string }) => {
+      const response = await api.post<AuthResponse>("/auth/invite/accept", payload);
+      persistAuthPayload(response);
+      return response;
+    },
+    [api, persistAuthPayload]
+  );
+
   const refresh = useCallback(async () => {
     await fetchCurrentUser();
   }, [fetchCurrentUser]);
@@ -180,10 +190,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       signup,
       login,
+      acceptInvite,
       logout,
       refresh,
     }),
-    [token, user, business, isLoading, signup, login, logout, refresh]
+    [token, user, business, isLoading, signup, login, acceptInvite, logout, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

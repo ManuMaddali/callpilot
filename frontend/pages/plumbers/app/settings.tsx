@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
 import { withProtectedPage } from "../../../components/ProtectedRoute";
@@ -24,6 +25,11 @@ function PlumberSettingsPage() {
   });
   const [smsSaving, setSmsSaving] = useState(false);
   const [smsMessage, setSmsMessage] = useState<string | null>(null);
+  const [activationStatus, setActivationStatus] = useState<"paused" | "test" | "active">("paused");
+  const [testAllowlistInput, setTestAllowlistInput] = useState("");
+  const [forwardToNumber, setForwardToNumber] = useState("");
+  const [activationSaving, setActivationSaving] = useState(false);
+  const [activationMessage, setActivationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let isActive = true;
@@ -45,13 +51,22 @@ function PlumberSettingsPage() {
           mode: smsConfig.mode === "important_only" ? "important_only" : "all",
           includeLink: smsConfig.include_link !== false,
         });
+        const status =
+          config.activation_status === "active" || config.activation_status === "test"
+            ? config.activation_status
+            : "paused";
+        setActivationStatus(status);
+        const allowlist = Array.isArray(config?.test_allowlist) ? config.test_allowlist : [];
+        setTestAllowlistInput(allowlist.join(", "));
+        setForwardToNumber(config?.forward_to_number ?? "");
       } catch (err) {
         if (!isActive) {
           return;
         }
-        const message =
-          err instanceof ApiError ? err.message : "Unable to load phone agent settings right now.";
-        setSmsMessage(message);
+        if (process.env.NODE_ENV === "development" && err instanceof Error) {
+          console.error("[plumber settings load]", err instanceof ApiError ? err.message : err.message);
+        }
+        setSmsMessage("Unable to load phone agent settings right now.");
       }
     };
     void loadConfig();
@@ -59,6 +74,71 @@ function PlumberSettingsPage() {
       isActive = false;
     };
   }, [api]);
+
+  const normalizePhone = (value: string) => {
+    const trimmed = value.trim();
+    const hasPlus = trimmed.startsWith("+");
+    const digits = trimmed.replace(/[\s\-()]/g, "").replace(/[^\d]/g, "");
+    return hasPlus ? `+${digits}` : digits;
+  };
+  const isValidE164 = (value: string) => /^\+[1-9]\d{7,14}$/.test(value);
+
+  const getGenericActivationError = (status: number): string => {
+    if (status === 403) return "You don't have permission to update these settings.";
+    if (status === 429) return "Too many attempts. Try again in a minute.";
+    if (status >= 500) return "Something went wrong. Try again.";
+    if (status >= 400 && status < 500) return "Couldn't save activation settings. Please check your inputs.";
+    return "Something went wrong. Try again.";
+  };
+
+  const parseAllowlist = () =>
+    testAllowlistInput
+      .split(",")
+      .map((entry) => normalizePhone(entry.trim()))
+      .filter((entry) => entry.length > 0);
+
+  const handleSaveActivation = async () => {
+    if (!agentConfig) {
+      setActivationMessage("Phone agent configuration not available yet.");
+      return;
+    }
+    setActivationMessage(null);
+    const allowlist = parseAllowlist();
+    if (activationStatus === "test" && allowlist.length === 0) {
+      setActivationMessage("Add at least one test allowlist number for test mode.");
+      return;
+    }
+    if (allowlist.some((entry) => !isValidE164(entry))) {
+      setActivationMessage("Test allowlist must be valid E.164 numbers (e.g. +15551234567).");
+      return;
+    }
+    const normalizedForward = forwardToNumber ? normalizePhone(forwardToNumber.trim()) : "";
+    if (normalizedForward && !isValidE164(normalizedForward)) {
+      setActivationMessage("Forward-to number must be a valid E.164 number.");
+      return;
+    }
+    setActivationSaving(true);
+    try {
+      const payload = {
+        activation_status: activationStatus,
+        test_allowlist: allowlist,
+        forward_to_number: normalizedForward || null,
+      };
+      const saved = await api.patch<PhoneAgentConfig>("/phone/agent/activation", payload);
+      setAgentConfig(saved);
+      setActivationMessage("Saved.");
+      setTimeout(() => setActivationMessage(null), 3000);
+    } catch (err) {
+      if (process.env.NODE_ENV === "development" && err instanceof Error) {
+        console.error("[plumber activation save]", err instanceof ApiError ? err.message : err.message);
+      }
+      const message =
+        err instanceof ApiError ? getGenericActivationError(err.status) : "Something went wrong. Try again.";
+      setActivationMessage(message);
+    } finally {
+      setActivationSaving(false);
+    }
+  };
 
   const buildAgentPayload = (config: PhoneAgentConfig, verticalConfig: Record<string, unknown>) => ({
     language: config.language ?? "en",
@@ -155,6 +235,66 @@ function PlumberSettingsPage() {
             </label>
           ))}
         </div>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-text">Phone agent activation</h2>
+          <p className="text-sm text-muted">
+            Control when the AI answers calls. Test mode answers only the numbers you list.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {[
+            { value: "paused", label: "Paused", description: "AI won’t answer calls." },
+            { value: "test", label: "Test", description: "AI answers only allowlisted numbers." },
+            { value: "active", label: "Active", description: "AI answers all callers." },
+          ].map((option) => (
+            <label key={option.value} className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-text">{option.label}</span>
+                <input
+                  type="radio"
+                  name="activationStatus"
+                  value={option.value}
+                  checked={activationStatus === option.value}
+                  onChange={() => setActivationStatus(option.value as "paused" | "test" | "active")}
+                  disabled={activationSaving}
+                  className="h-4 w-4 border-border bg-surface"
+                />
+              </div>
+              <p className="text-xs text-muted">{option.description}</p>
+            </label>
+          ))}
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="testAllowlist">Test allowlist (comma separated)</label>
+            <input
+              id="testAllowlist"
+              type="text"
+              value={testAllowlistInput}
+              onChange={(event) => setTestAllowlistInput(event.target.value)}
+              placeholder="+15551234567, +15559876543"
+              disabled={activationSaving}
+            />
+          </div>
+          <div>
+            <label htmlFor="forwardToNumber">Forward-to number (optional)</label>
+            <input
+              id="forwardToNumber"
+              type="text"
+              value={forwardToNumber}
+              onChange={(event) => setForwardToNumber(event.target.value)}
+              placeholder="+15551234567"
+              disabled={activationSaving}
+            />
+          </div>
+        </div>
+        {activationMessage ? <p className="text-xs text-muted">{activationMessage}</p> : null}
+        <button type="button" className="secondary w-full" onClick={() => void handleSaveActivation()} disabled={activationSaving}>
+          {activationSaving ? "Saving..." : "Save activation settings"}
+        </button>
       </section>
 
       <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
@@ -290,6 +430,6 @@ function PlumberSettingsPage() {
   );
 }
 
-PlumberSettingsPage.getLayout = (page) => <PlumberLayout>{page}</PlumberLayout>;
+PlumberSettingsPage.getLayout = (page: ReactElement) => <PlumberLayout>{page}</PlumberLayout>;
 
 export default withProtectedPage(PlumberSettingsPage, { allowIncompleteOnboarding: true });

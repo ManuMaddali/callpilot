@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -15,12 +16,18 @@ from app.logger import get_logger
 from app.models import Business, PhoneAgentConfig, PhoneCall
 from app.services.plumber_safe_fields import extract_plumber_safe_fields
 from app.services.plumber_sms_templates import build_owner_call_summary_sms
+from app.services.plumber_activation import evaluate_activation
+from app.services.plumber_alerts import record_plumber_alert
 from app.services.sms_service import send_sms
+from app.services.redis_rate_limiter import get_client_ip, get_rate_limiter
 from app.services.twilio_phone import (
+    build_twilio_log_fields,
     get_business_and_agent_for_twilio_number,
+    mask_e164_number,
     normalize_phone_number,
     validate_twilio_request,
 )
+from app.services.phone_realtime_auth import create_realtime_ws_token
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/phone/twilio", tags=["phone:twilio"])
@@ -33,6 +40,16 @@ def _twiml_message(message: str) -> str:
         "<Response>"
         f'<Say voice="alice">{message}</Say>'
         "<Hangup/>"
+        "</Response>"
+    )
+
+
+def _twiml_forward(message: str, forward_to: str) -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<Response>"
+        f'<Say voice="alice">{message}</Say>'
+        f"<Dial>{forward_to}</Dial>"
         "</Response>"
     )
 
@@ -71,9 +88,14 @@ def _normalize_ws_base_url(base_url: str) -> str:
     return ws_base.rstrip("/")
 
 
-def _build_stream_url(base_url: str, call_id: uuid.UUID) -> str:
+def _build_stream_url(base_url: str, call_id: uuid.UUID, token: str | None = None) -> str:
     ws_base = _normalize_ws_base_url(base_url)
-    return f"{ws_base}/api/phone/realtime/ws/{call_id}"
+    stream_url = f"{ws_base}/api/phone/realtime/ws/{call_id}"
+    if not token:
+        return stream_url
+    # Twilio Media Streams may drop query params on websocket URLs.
+    # Carry auth token in the path to ensure delivery.
+    return f"{stream_url}/{token}"
 
 
 def _map_call_status(twilio_status: str | None) -> str:
@@ -208,6 +230,9 @@ async def handle_twilio_inbound(
       - The WS stream URL embeds the database call_id.
       - The realtime WS can look up Business + PhoneAgentConfig.
     """
+    settings = get_settings()
+    if settings.is_production and request.method.upper() != "POST":
+        return PlainTextResponse("Not Found", status_code=404)
     return await _handle_twilio_inbound_full_logic(request, background_tasks, db)
 
 
@@ -220,25 +245,88 @@ async def _handle_twilio_inbound_full_logic(
     Original realtime voice bridge logic retained for restoration after testing.
     """
     settings = get_settings()
-    params = await validate_twilio_request(request, settings)
+    try:
+        params = await validate_twilio_request(request, settings)
+    except HTTPException:
+        raise
+    except Exception:
+        await record_plumber_alert(
+            "twilio_inbound_error",
+            settings=settings,
+            tags={"endpoint": "phone_twilio_inbound"},
+        )
+        return Response(content=_twiml_message("We are unable to take your call right now."), media_type="text/xml")
+    if settings.ENABLE_RATE_LIMITING:
+        limiter = get_rate_limiter(request.app, settings)
+        client_ip = get_client_ip(settings, request, {k.lower(): v for k, v in request.headers.items()})
+        call_sid = params.get("CallSid") or "unknown"
+        inbound_key = f"twilio:inbound:{request.url.path}:{client_ip}:{call_sid}"
+        try:
+            allowed = await limiter.hit(inbound_key, settings.RATE_LIMIT_TWILIO_INBOUND_PER_MIN, 60)
+        except Exception:
+            allowed = True
+        if not allowed:
+            return PlainTextResponse("Too Many Requests", status_code=429)
 
     to_number = params.get("To")
     from_number = params.get("From")
     call_sid = params.get("CallSid")
     caller_name = params.get("CallerName")
 
+    logger.info(
+        "Twilio inbound webhook received",
+        extra=build_twilio_log_fields(
+            request=request,
+            settings=settings,
+            params=params,
+            endpoint="phone_twilio_inbound",
+        ),
+    )
+
     business, agent_config = get_business_and_agent_for_twilio_number(db, to_number)
     if business is None or agent_config is None:
-        logger.warning("Inbound call received for unmapped Twilio number.", extra={"to_number": to_number})
+        logger.warning(
+            "Inbound call received for unmapped Twilio number.",
+            extra={
+                "to_number": mask_e164_number(to_number),
+                "call_sid": call_sid,
+            },
+        )
         return Response(
             content=_twiml_message("This number is not configured for the AI agent yet. Please contact support."),
             media_type="text/xml",
         )
 
+    normalized_from = normalize_phone_number(from_number)
+    allowed, activation_status = evaluate_activation(
+        agent_config,
+        caller_number=normalized_from,
+        kill_switch=settings.PLUMBER_AI_KILL_SWITCH,
+    )
+    if not allowed:
+        message = agent_config.not_active_message or "This line is not active yet. Please call back soon."
+        if settings.PLUMBER_AI_KILL_SWITCH:
+            await record_plumber_alert(
+                "plumber_kill_switch_enabled",
+                settings=settings,
+                tags={"business_id": str(business.id)},
+            )
+        if activation_status == "test":
+            logger.info(
+                "Twilio inbound blocked in test mode",
+                extra={
+                    "call_sid": call_sid,
+                    "business_id": business.id,
+                    "from_number": mask_e164_number(from_number),
+                },
+            )
+            return Response(content=_twiml_message(message), media_type="text/xml")
+        if agent_config.forward_to_number:
+            return Response(content=_twiml_forward(message, agent_config.forward_to_number), media_type="text/xml")
+        return Response(content=_twiml_message(message), media_type="text/xml")
+
     stmt = select(PhoneCall).where(PhoneCall.provider_call_id == call_sid)
     call = db.scalar(stmt)
-
-    normalized_from = normalize_phone_number(from_number)
 
     if call is None:
         call = PhoneCall(
@@ -251,12 +339,20 @@ async def _handle_twilio_inbound_full_logic(
             provider_call_id=call_sid,
             external_call_id=call_sid,
         )
+        call.metadata_json = {
+            "authorized": True,
+            "activation_status": activation_status,
+        }
         db.add(call)
     else:
         call.status = "in_progress"
         call.caller_phone = normalized_from or call.caller_phone
         call.caller_name = caller_name or call.caller_name
         call.provider_call_id = call_sid
+        metadata = call.metadata_json if isinstance(call.metadata_json, dict) else {}
+        metadata["authorized"] = True
+        metadata["activation_status"] = activation_status
+        call.metadata_json = metadata
 
     db.commit()
     db.refresh(call)
@@ -265,7 +361,8 @@ async def _handle_twilio_inbound_full_logic(
         "Inbound Twilio call mapped to agent config",
         extra={
             "call_id": str(call.id),
-            "to_number": to_number,
+            "to_number": mask_e164_number(to_number),
+            "from_number": mask_e164_number(from_number),
             "business_id": business.id,
             "config_id": agent_config.id,
             "vertical_type": agent_config.vertical_type,
@@ -273,7 +370,8 @@ async def _handle_twilio_inbound_full_logic(
     )
 
     try:
-        stream_url = _build_stream_url(settings.BACKEND_PUBLIC_URL, call.id)
+        token = create_realtime_ws_token(str(call.id), settings)
+        stream_url = _build_stream_url(settings.BACKEND_PUBLIC_URL, call.id, token)
     except ValueError:
         message = (
             f"Thanks for calling {business.name}. "
@@ -292,16 +390,44 @@ async def twilio_status_callback(
 ) -> Response:
     """
     Twilio status callback endpoint.
-    Temporarily bypasses signature validation to unblock local dev.
     """
-    if request.method.upper() == "POST":
-        data = dict(await request.form())
-    else:
-        data = dict(request.query_params)
+    settings = get_settings()
+    if settings.is_production and request.method.upper() != "POST":
+        return PlainTextResponse("Not Found", status_code=404)
+    try:
+        data = await validate_twilio_request(request, settings)
+    except HTTPException:
+        raise
+    except Exception:
+        await record_plumber_alert(
+            "twilio_status_error",
+            settings=settings,
+            tags={"endpoint": "phone_twilio_status"},
+        )
+        return PlainTextResponse("OK", status_code=200)
+    if settings.ENABLE_RATE_LIMITING:
+        limiter = get_rate_limiter(request.app, settings)
+        client_ip = get_client_ip(settings, request, {k.lower(): v for k, v in request.headers.items()})
+        call_sid = data.get("CallSid") or "unknown"
+        status_key = f"twilio:status:{request.url.path}:{client_ip}:{call_sid}"
+        global_key = "twilio:status:global"
+        try:
+            allowed_ip = await limiter.hit(status_key, settings.RATE_LIMIT_TWILIO_STATUS_PER_MIN, 60)
+            allowed_global = await limiter.hit(global_key, settings.RATE_LIMIT_TWILIO_STATUS_GLOBAL_PER_MIN, 60)
+            allowed = allowed_ip and allowed_global
+        except Exception:
+            allowed = not settings.is_production
+        if not allowed:
+            return PlainTextResponse("Too Many Requests", status_code=429)
 
     logger.info(
         "Twilio status callback",
-        extra={"data": data, "url": str(request.url), "method": request.method},
+        extra=build_twilio_log_fields(
+            request=request,
+            settings=settings,
+            params=data,
+            endpoint="phone_twilio_status",
+        ),
     )
 
     call_sid = data.get("CallSid")
@@ -314,6 +440,10 @@ async def twilio_status_callback(
     call = db.scalar(stmt)
     if call is None:
         logger.warning("Twilio status callback: call not found", extra={"call_sid": call_sid})
+        return PlainTextResponse("OK", status_code=200)
+    metadata = call.metadata_json if isinstance(call.metadata_json, dict) else {}
+    if metadata.get("authorized") is False:
+        logger.info("Twilio status ignored for unauthorized call", extra={"call_sid": call_sid})
         return PlainTextResponse("OK", status_code=200)
 
     incoming_status = data.get("CallStatus") or data.get("call_status")

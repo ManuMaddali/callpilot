@@ -9,7 +9,7 @@ type ProtectedPageOptions = {
   allowIncompleteOnboarding?: boolean;
 };
 
-export function withProtectedPage<P>(PageComponent: ComponentType<P>, options: ProtectedPageOptions = {}) {
+export function withProtectedPage<P extends object>(PageComponent: ComponentType<P>, options: ProtectedPageOptions = {}) {
   function ProtectedPage(props: P) {
     const { allowIncompleteOnboarding = false } = options;
     const router = useRouter();
@@ -70,7 +70,7 @@ export function withProtectedPage<P>(PageComponent: ComponentType<P>, options: P
       );
     }
 
-    return <PageComponent {...props} />;
+    return <PageComponent {...(props as P & JSX.IntrinsicAttributes)} />;
   }
 
   ProtectedPage.displayName = `withProtectedPage(${PageComponent.displayName || PageComponent.name || "Component"})`;
