@@ -324,11 +324,13 @@ class PlumberCallGraph:
         if llm_assistant_text:
             agent_text = llm_assistant_text.strip()
         else:
+            contextual_reply = self._contextual_info_reply(turn_text, business_open)
             agent_text = self._render_response_fallback(
                 state=state,
                 next_question=next_question,
                 mitigation_lines=mitigation_lines,
                 after_hours_notice=after_hours_notice,
+                contextual_reply=contextual_reply,
                 pricing_deflection=self._pricing_deflection(turn_text),
             )
 
@@ -517,6 +519,7 @@ class PlumberCallGraph:
             next_question=next_question,
             mitigation_lines=mitigation_lines,
             after_hours_notice=after_hours_notice,
+            contextual_reply=self._contextual_info_reply(turn_text, business_open=True),
             pricing_deflection=self._pricing_deflection(turn_text),
         )
 
@@ -721,7 +724,15 @@ class PlumberCallGraph:
         name_match = re.search(r"(?:name|caller name)\s*[:\-]\s*(.+)", text, re.IGNORECASE)
         if name_match:
             payload["caller_name"] = name_match.group(1).strip()
-        elif re.search(r"\b(i am|i'm|this is)\b", text, re.IGNORECASE):
+        else:
+            name_is_match = re.search(
+                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,2})\b",
+                text,
+                re.IGNORECASE,
+            )
+            if name_is_match:
+                payload["caller_name"] = name_is_match.group(1).strip()
+        if not payload.get("caller_name") and re.search(r"\b(i am|i'm|this is)\b", text, re.IGNORECASE):
             casual_name = re.sub(r"^.*\b(i am|i'm|this is)\b\s*", "", text, flags=re.IGNORECASE)
             casual_name = casual_name.strip().strip(".")
             words = [word for word in casual_name.split() if word]
@@ -796,12 +807,15 @@ class PlumberCallGraph:
         next_question: Optional[str],
         mitigation_lines: List[str],
         after_hours_notice: Optional[str],
+        contextual_reply: Optional[str],
         pricing_deflection: Optional[str],
     ) -> str:
         parts: List[str] = []
         parts.extend(mitigation_lines)
         if after_hours_notice:
             parts.append(after_hours_notice)
+        if contextual_reply:
+            parts.append(contextual_reply)
         if pricing_deflection:
             parts.append(pricing_deflection)
         if mitigation_lines and not next_question and state.urgency == "emergency":
@@ -809,6 +823,37 @@ class PlumberCallGraph:
         if next_question:
             parts.append(next_question)
         return " ".join(part.strip() for part in parts if part).strip()
+
+    def _contextual_info_reply(self, turn_text: str, business_open: bool) -> Optional[str]:
+        lowered = (turn_text or "").lower()
+        if not lowered:
+            return None
+
+        asks_valve_location = (
+            ("where" in lowered or "usually" in lowered)
+            and (
+                "main water" in lowered
+                or "water valve" in lowered
+                or "shutoff" in lowered
+                or "shut off" in lowered
+                or "water pump" in lowered
+            )
+        )
+        if asks_valve_location:
+            return (
+                "The main water shutoff is usually near the street meter, in a basement or crawlspace, "
+                "or where the main line enters the home by the water heater."
+            )
+
+        asks_eta = any(phrase in lowered for phrase in ["when", "what time", "eta"]) and any(
+            phrase in lowered for phrase in ["come", "arrive", "technician", "plumber"]
+        )
+        if asks_eta:
+            if business_open:
+                return "I can note your urgency and our dispatcher will confirm the exact arrival window."
+            return "We're currently closed, but our dispatcher will follow up and confirm the earliest available window."
+
+        return None
 
     def _extract_from_last_question(
         self, turn_text: str, last_question: Optional[str]
@@ -822,6 +867,14 @@ class PlumberCallGraph:
         if "your name" in lowered_question and cleaned and len(cleaned.split()) <= 3:
             if not _extract_phone(cleaned) and not any(char.isdigit() for char in cleaned):
                 payload["caller_name"] = cleaned
+        if "your name" in lowered_question and not payload.get("caller_name"):
+            name_is_match = re.search(
+                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,2})\b",
+                cleaned,
+                re.IGNORECASE,
+            )
+            if name_is_match:
+                payload["caller_name"] = name_is_match.group(1).strip()
         if "callback number" in lowered_question or "best callback" in lowered_question:
             phone = _extract_phone(cleaned)
             if phone:

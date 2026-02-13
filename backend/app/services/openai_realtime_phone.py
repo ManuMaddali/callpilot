@@ -771,7 +771,11 @@ class PhoneRealtimeBridge:
         self._call_state = result.state
         asyncio.create_task(self._persist_call_state_patch_async(result.state_patch, turn_number))
 
+        deferred_end_call_actions: List[ToolAction] = []
         for action in result.tool_actions:
+            if action.name == "end_call" and (result.agent_text or "").strip():
+                deferred_end_call_actions.append(action)
+                continue
             tool_result = await self._execute_tool_action(action)
             event = {
                 "name": action.name,
@@ -790,6 +794,22 @@ class PhoneRealtimeBridge:
         if turn_number not in self._agent_transcript_written_for_turns:
             self._write_convo_line("AGENT", result.agent_text, turn=turn_number)
             self._agent_transcript_written_for_turns.add(turn_number)
+
+        if deferred_end_call_actions:
+            # Let the farewell audio play before ending the call.
+            await asyncio.sleep(self._farewell_playback_delay_seconds(result.agent_text))
+            for action in deferred_end_call_actions:
+                tool_result = await self._execute_tool_action(action)
+                event = {
+                    "name": action.name,
+                    "payload": action.payload,
+                    "payload_hash": self._payload_hash(action.payload),
+                    "result": tool_result,
+                    "status": _tool_result_status(tool_result),
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                }
+                self._call_state = merge_state(self._call_state, {"tool_events": [event]})
+                asyncio.create_task(self._persist_tool_event_async(event, turn_number))
 
         metrics = self._turn_metrics.get(turn_number, {})
         log_call_event(
@@ -895,6 +915,12 @@ class PhoneRealtimeBridge:
         }
         await self._send_openai(openai_ws, payload, source="call_graph_response")
         self._model_response_in_flight = True
+
+    @staticmethod
+    def _farewell_playback_delay_seconds(text: str) -> float:
+        words = len((text or "").split())
+        estimated_seconds = 0.35 + (words / 2.8)
+        return max(1.1, min(3.8, estimated_seconds))
 
     async def _persist_call_state_patch_async(self, patch: Dict[str, Any], turn: int) -> None:
         await asyncio.to_thread(self._persist_call_state_patch, patch, turn)

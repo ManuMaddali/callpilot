@@ -143,3 +143,56 @@ def test_does_not_reask_address_when_already_captured_by_tools() -> None:
     result = graph.step("Yes", state, business_open=False, timezone="America/New_York")
     assert result.next_question
     assert "service address" not in result.next_question.lower()
+
+
+def test_name_capture_from_my_name_is_phrase() -> None:
+    graph = PlumberCallGraph(llm_enabled=False)
+    state = CallState(
+        callback_number="+15551234567",
+        issue_summary="burst pipe with flooding",
+        urgency="emergency",
+        address_confirmed=True,
+        service_address=ServiceAddress(
+            street="123 Main St",
+            city="Austin",
+            state="TX",
+            zip="78701",
+        ),
+        mitigation_given=["shut off water"],
+        after_hours_notified=True,
+        missing_fields=["caller_name"],
+    )
+
+    result = graph.step("My name is Manu Madali.", state, business_open=False, timezone="America/Chicago")
+    assert result.state.caller_name == "Manu Madali"
+    assert "caller_name" not in (result.state.missing_fields or [])
+
+
+def test_answers_water_shutoff_question_then_continues_intake() -> None:
+    graph = PlumberCallGraph(llm_enabled=False)
+    state = CallState(
+        callback_number="+15551234567",
+        issue_summary="burst pipe with flooding",
+        urgency="emergency",
+        address_confirmed=True,
+        service_address=ServiceAddress(
+            street="123 Main St",
+            city="Austin",
+            state="TX",
+            zip="78701",
+        ),
+        mitigation_given=["shut off water"],
+        after_hours_notified=True,
+        missing_fields=["caller_name"],
+        last_question="And your name?",
+    )
+
+    result = graph.step(
+        "Do you know where the main water shutoff valve is usually?",
+        state,
+        business_open=False,
+        timezone="America/Chicago",
+    )
+    text = (result.agent_text or "").lower()
+    assert "shutoff" in text or "shut off" in text
+    assert "your name" in text
