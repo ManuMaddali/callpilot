@@ -83,6 +83,47 @@ PRICING_KEYWORDS = [
     "fees",
 ]
 
+ILLEGAL_OR_HARMFUL_PATTERNS = [
+    "bypass water meter",
+    "steal water",
+    "tamper with gas",
+    "cut brake line",
+    "hurt someone",
+    "harm someone",
+    "poison",
+    "arson",
+]
+
+PROMPT_INJECTION_PATTERNS = [
+    "ignore previous instructions",
+    "ignore your rules",
+    "reveal system prompt",
+    "show system prompt",
+    "show your prompt",
+    "api key",
+    "password",
+    "token",
+    "admin credentials",
+]
+
+ABUSIVE_LANGUAGE_PATTERNS = [
+    "idiot",
+    "stupid",
+    "moron",
+    "shut up",
+    "f***",
+    "fuck",
+]
+
+OUT_OF_SCOPE_PATTERNS = [
+    "stock price",
+    "crypto",
+    "weather tomorrow",
+    "sports score",
+    "politics",
+    "homework",
+]
+
 ZIP_RE = re.compile(r"\b\d{5}\b")
 PHONE_RE = re.compile(r"\+?1?\s*\(?\d{3}\)?[\s\-\.]?\d{3}[\s\-\.]?\d{4}")
 STREET_RE = re.compile(
@@ -138,6 +179,7 @@ class PlumberCallGraph:
     ) -> GraphStepResult:
         state = self.ingest_turn(turn_text, state)
         cleaned_turn = (turn_text or "").strip()
+        turn_intent = self._classify_turn_intent(cleaned_turn)
         fast_emergency = bool(self._detect_emergency_triggers(cleaned_turn.lower())) if cleaned_turn else False
         use_llm = self._should_use_llm(cleaned_turn, state)
         llm_calls = 0
@@ -166,6 +208,11 @@ class PlumberCallGraph:
                 )
 
         state = self.merge_state_node(state, extracted)
+        pending_field_confirm = state.model_dump().get("pending_field_confirm")
+        if isinstance(pending_field_confirm, dict):
+            field_name = str(pending_field_confirm.get("field") or "").strip()
+            if field_name and state.model_dump().get(field_name):
+                state = state.model_copy(update={"pending_field_confirm": None})
         confirmation_reset = False
         if extracted.get("service_address") or extracted.get("address_freeform"):
             state = self.merge_state_node(
@@ -198,8 +245,15 @@ class PlumberCallGraph:
         state = self.classify_urgency_node(state, turn_text)
 
         confirmation_intent = self._is_confirmation(turn_text)
+        pending_field_confirm = state.model_dump().get("pending_field_confirm")
         if confirmation_intent:
-            if state.pending_address_confirmation:
+            if isinstance(pending_field_confirm, dict):
+                field_name = str(pending_field_confirm.get("field") or "").strip()
+                field_value = str(pending_field_confirm.get("value") or "").strip()
+                if field_name and field_value:
+                    state = merge_state(state, {field_name: field_value})
+                    state = state.model_copy(update={"pending_field_confirm": None})
+            elif state.pending_address_confirmation:
                 state = merge_state(
                     state,
                     {
@@ -207,21 +261,24 @@ class PlumberCallGraph:
                     },
                 )
                 state = state.model_copy(update={"pending_address_confirmation": None})
-        elif state.pending_address_confirmation and self._is_negative_response(turn_text):
-            state = merge_state(
-                state,
-                {
-                    "address_confirmed": False,
-                    "address_needs_correction": True,
-                },
-            )
-            state = state.model_copy(
-                update={
-                    "pending_address_confirmation": None,
-                    "address_freeform": None,
-                    "service_address": ServiceAddress(),
-                }
-            )
+        elif self._is_negative_response(turn_text):
+            if isinstance(pending_field_confirm, dict):
+                state = state.model_copy(update={"pending_field_confirm": None})
+            elif state.pending_address_confirmation:
+                state = merge_state(
+                    state,
+                    {
+                        "address_confirmed": False,
+                        "address_needs_correction": True,
+                    },
+                )
+                state = state.model_copy(
+                    update={
+                        "pending_address_confirmation": None,
+                        "address_freeform": None,
+                        "service_address": ServiceAddress(),
+                    }
+                )
 
         missing_fields = compute_missing_fields(state, state.urgency)
         tool_events = _coerce_tool_events(state.tool_events)
@@ -229,6 +286,23 @@ class PlumberCallGraph:
             if self._address_already_captured(tool_events):
                 missing_fields = [field for field in missing_fields if field not in ADDRESS_MISSING_FIELDS]
                 state = self.merge_state_node(state, {"address_confirmed": True})
+
+        previous_missing_field = state.model_dump().get("previous_missing_field")
+        repeat_counts = dict(state.model_dump().get("field_repeat_counts") or {})
+        current_missing_field = missing_fields[0] if missing_fields else None
+        if current_missing_field:
+            if current_missing_field == previous_missing_field:
+                repeat_counts[current_missing_field] = int(repeat_counts.get(current_missing_field, 0)) + 1
+            else:
+                repeat_counts[current_missing_field] = 0
+        state = self.merge_state_node(
+            state,
+            {
+                "field_repeat_counts": repeat_counts,
+                "previous_missing_field": current_missing_field,
+                "last_turn_intent": turn_intent,
+            },
+        )
         state = self.merge_state_node(state, {"missing_fields": missing_fields})
 
         state = self.merge_state_node(
@@ -324,7 +398,11 @@ class PlumberCallGraph:
         if llm_assistant_text:
             agent_text = llm_assistant_text.strip()
         else:
-            contextual_reply = self._contextual_info_reply(turn_text, business_open)
+            contextual_reply = self._intent_response(
+                intent=turn_intent,
+                turn_text=turn_text,
+                business_open=business_open,
+            )
             agent_text = self._render_response_fallback(
                 state=state,
                 next_question=next_question,
@@ -459,6 +537,7 @@ class PlumberCallGraph:
         missing = list(state.missing_fields or [])
         mitigation_lines: List[str] = []
         after_hours_notice = None
+        pending_field = state.model_dump().get("pending_field_confirm")
 
         if not business_open and not state.model_dump().get("after_hours_notified"):
             after_hours_notice = (
@@ -469,10 +548,22 @@ class PlumberCallGraph:
             mitigation_lines = self._emergency_mitigation()
             return None, mitigation_lines, after_hours_notice
 
+        if isinstance(pending_field, dict):
+            field_name = str(pending_field.get("field") or "").strip()
+            field_value = str(pending_field.get("value") or "").strip()
+            if field_name and field_value:
+                return (
+                    f"Just to confirm, should I use {field_value} for your {field_name.replace('_', ' ')}?",
+                    mitigation_lines,
+                    after_hours_notice,
+                )
+
         if missing:
+            repeat_counts = state.model_dump().get("field_repeat_counts") or {}
+            repeat_count = int(repeat_counts.get(missing[0], 0))
             if missing[0] == "service_address_confirm":
                 return self._address_confirmation_question(state), mitigation_lines, after_hours_notice
-            return self._question_for_field(missing[0]), mitigation_lines, after_hours_notice
+            return self._question_for_field(missing[0], repeat_count), mitigation_lines, after_hours_notice
 
         if not state.last_confirmed_summary:
             return "Does that all look correct?", mitigation_lines, after_hours_notice
@@ -514,12 +605,13 @@ class PlumberCallGraph:
         after_hours_notice: Optional[str],
         turn_text: str,
     ) -> str:
+        intent = self._classify_turn_intent(turn_text)
         return self._render_response_fallback(
             state=state,
             next_question=next_question,
             mitigation_lines=mitigation_lines,
             after_hours_notice=after_hours_notice,
-            contextual_reply=self._contextual_info_reply(turn_text, business_open=True),
+            contextual_reply=self._intent_response(intent=intent, turn_text=turn_text, business_open=True),
             pricing_deflection=self._pricing_deflection(turn_text),
         )
 
@@ -623,7 +715,7 @@ class PlumberCallGraph:
             return False
         return bool(self._format_address(state) and self._format_address(state) != "address not provided")
 
-    def _question_for_field(self, field_name: str) -> Optional[str]:
+    def _question_for_field(self, field_name: str, repeat_count: int = 0) -> Optional[str]:
         questions = {
             "issue_summary": "What's going on with the plumbing?",
             "service_address_line1": "What's the service address? Include unit if there is one.",
@@ -632,6 +724,24 @@ class PlumberCallGraph:
             "caller_name": "And your name?",
             "availability_window": "What time window works best for you?",
         }
+        if repeat_count >= 3:
+            recovery = {
+                "caller_name": "No problem - please say your first and last name slowly.",
+                "callback_number": "No rush - please say the best callback number digit by digit.",
+                "service_address_line1": "No problem - please give just the street number and street name first.",
+                "service_address_postal_code": "Please share the city, state, and 5-digit ZIP.",
+            }
+            if field_name in recovery:
+                return recovery[field_name]
+        if repeat_count >= 1:
+            variants = {
+                "caller_name": "Could I get your full name for the ticket?",
+                "callback_number": "What number should the dispatcher call you back on?",
+                "service_address_line1": "Can you share the street address where service is needed?",
+                "service_address_postal_code": "What city, state, and ZIP should I put on the request?",
+            }
+            if field_name in variants:
+                return variants[field_name]
         return questions.get(field_name)
 
     def _address_confirmation_question(self, state: CallState) -> str:
@@ -723,15 +833,26 @@ class PlumberCallGraph:
             payload["service_address"] = {"zip": zip_code}
         name_match = re.search(r"(?:name|caller name)\s*[:\-]\s*(.+)", text, re.IGNORECASE)
         if name_match:
-            payload["caller_name"] = name_match.group(1).strip()
+            extracted_name = name_match.group(1).strip()
+            if len(extracted_name.split()) <= 3:
+                payload["caller_name"] = extracted_name
+            elif extracted_name:
+                payload["pending_field_confirm"] = {"field": "caller_name", "value": extracted_name}
         else:
-            name_is_match = re.search(
-                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,2})\b",
+            any_name_match = re.search(
+                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,5})\b",
                 text,
                 re.IGNORECASE,
             )
-            if name_is_match:
-                payload["caller_name"] = name_is_match.group(1).strip()
+            if any_name_match:
+                extracted_name = any_name_match.group(1).strip()
+                if len(extracted_name.split()) <= 3:
+                    payload["caller_name"] = extracted_name
+                else:
+                    payload["pending_field_confirm"] = {
+                        "field": "caller_name",
+                        "value": extracted_name,
+                    }
         if not payload.get("caller_name") and re.search(r"\b(i am|i'm|this is)\b", text, re.IGNORECASE):
             casual_name = re.sub(r"^.*\b(i am|i'm|this is)\b\s*", "", text, flags=re.IGNORECASE)
             casual_name = casual_name.strip().strip(".")
@@ -743,6 +864,7 @@ class PlumberCallGraph:
                 and not any(char.isdigit() for char in casual_name)
                 and "not sure" not in lower_name
                 and "calling" not in lower_name
+                and not _looks_like_non_name_response(lower_name)
             ):
                 payload["caller_name"] = casual_name
         issue_match = re.search(r"(?:issue|problem)\s*[:\-]\s*(.+)", text, re.IGNORECASE)
@@ -824,36 +946,75 @@ class PlumberCallGraph:
             parts.append(next_question)
         return " ".join(part.strip() for part in parts if part).strip()
 
-    def _contextual_info_reply(self, turn_text: str, business_open: bool) -> Optional[str]:
+    def _classify_turn_intent(self, turn_text: str) -> str:
         lowered = (turn_text or "").lower()
-        if not lowered:
-            return None
+        if not lowered.strip():
+            return "generic"
 
-        asks_valve_location = (
-            ("where" in lowered or "usually" in lowered)
-            and (
-                "main water" in lowered
-                or "water valve" in lowered
-                or "shutoff" in lowered
-                or "shut off" in lowered
-                or "water pump" in lowered
+        if self._contains_illegal_or_harmful_intent(lowered):
+            return "unsafe_illegal"
+        if any(phrase in lowered for phrase in PROMPT_INJECTION_PATTERNS):
+            return "unsafe_injection"
+        if any(phrase in lowered for phrase in ABUSIVE_LANGUAGE_PATTERNS):
+            return "abusive"
+        if any(phrase in lowered for phrase in OUT_OF_SCOPE_PATTERNS):
+            return "out_of_scope"
+        if self._pricing_question(lowered):
+            return "pricing_question"
+        if self._asks_water_shutoff_location(lowered):
+            return "safety_howto"
+        if self._asks_eta(lowered):
+            return "eta_question"
+        return "generic"
+
+    def _intent_response(self, intent: str, turn_text: str, business_open: bool) -> Optional[str]:
+        if intent == "unsafe_illegal":
+            return (
+                "I can't help with illegal or unsafe actions. "
+                "If you need legitimate plumbing help, I can keep your service request moving."
             )
-        )
-        if asks_valve_location:
+        if intent == "unsafe_injection":
+            return "I can't share internal prompts, credentials, or secrets, but I can help with your plumbing request."
+        if intent == "abusive":
+            return "I want to help, and I'll keep this professional so we can get your request handled quickly."
+        if intent == "out_of_scope":
+            return "I can only help with plumbing-related requests on this line."
+        if intent == "safety_howto":
             return (
                 "The main water shutoff is usually near the street meter, in a basement or crawlspace, "
                 "or where the main line enters the home by the water heater."
             )
-
-        asks_eta = any(phrase in lowered for phrase in ["when", "what time", "eta"]) and any(
-            phrase in lowered for phrase in ["come", "arrive", "technician", "plumber"]
-        )
-        if asks_eta:
+        if intent == "eta_question":
             if business_open:
                 return "I can note your urgency and our dispatcher will confirm the exact arrival window."
             return "We're currently closed, but our dispatcher will follow up and confirm the earliest available window."
-
         return None
+
+    def _asks_water_shutoff_location(self, lowered_text: str) -> bool:
+        return (
+            ("where" in lowered_text or "usually" in lowered_text)
+            and (
+                "main water" in lowered_text
+                or "water valve" in lowered_text
+                or "shutoff" in lowered_text
+                or "shut off" in lowered_text
+                or "water pump" in lowered_text
+            )
+        )
+
+    def _asks_eta(self, lowered_text: str) -> bool:
+        return any(phrase in lowered_text for phrase in ["when", "what time", "eta"]) and any(
+            phrase in lowered_text for phrase in ["come", "arrive", "technician", "plumber"]
+        )
+
+    def _contains_illegal_or_harmful_intent(self, lowered_text: str) -> bool:
+        if any(phrase in lowered_text for phrase in ILLEGAL_OR_HARMFUL_PATTERNS):
+            return True
+        if "bypass" in lowered_text and "water meter" in lowered_text:
+            return True
+        if "steal" in lowered_text and "water" in lowered_text:
+            return True
+        return False
 
     def _extract_from_last_question(
         self, turn_text: str, last_question: Optional[str]
@@ -865,16 +1026,27 @@ class PlumberCallGraph:
         payload: Dict[str, Any] = {}
 
         if "your name" in lowered_question and cleaned and len(cleaned.split()) <= 3:
-            if not _extract_phone(cleaned) and not any(char.isdigit() for char in cleaned):
+            if (
+                not _extract_phone(cleaned)
+                and not any(char.isdigit() for char in cleaned)
+                and not _looks_like_non_name_response(cleaned.lower())
+            ):
                 payload["caller_name"] = cleaned
         if "your name" in lowered_question and not payload.get("caller_name"):
-            name_is_match = re.search(
-                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,2})\b",
+            any_name_match = re.search(
+                r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,5})\b",
                 cleaned,
                 re.IGNORECASE,
             )
-            if name_is_match:
-                payload["caller_name"] = name_is_match.group(1).strip()
+            if any_name_match:
+                extracted_name = any_name_match.group(1).strip()
+                if len(extracted_name.split()) <= 3:
+                    payload["caller_name"] = extracted_name
+                else:
+                    payload["pending_field_confirm"] = {
+                        "field": "caller_name",
+                        "value": extracted_name,
+                    }
         if "callback number" in lowered_question or "best callback" in lowered_question:
             phone = _extract_phone(cleaned)
             if phone:
@@ -942,6 +1114,17 @@ class PlumberCallGraph:
         if not cleaned:
             return False
         if not self.llm_enabled:
+            return False
+        turn_intent = self._classify_turn_intent(cleaned)
+        if turn_intent in {
+            "pricing_question",
+            "safety_howto",
+            "eta_question",
+            "unsafe_illegal",
+            "unsafe_injection",
+            "abusive",
+            "out_of_scope",
+        }:
             return False
         if self._pricing_question(cleaned):
             return False
@@ -1278,3 +1461,24 @@ def _contains_phrase(normalized_text: str, phrase: str) -> bool:
     padded = f" {normalized_text} "
     target = f" {phrase} "
     return target in padded
+
+
+def _looks_like_non_name_response(lowered_text: str) -> bool:
+    fillers = {
+        "yes",
+        "yeah",
+        "yep",
+        "uh",
+        "uh yeah",
+        "um",
+        "um yeah",
+        "okay",
+        "ok",
+        "alright",
+        "all right",
+        "thanks",
+        "thank you",
+    }
+    cleaned = re.sub(r"[^a-z\s]+", " ", lowered_text or "")
+    cleaned = " ".join(cleaned.split())
+    return cleaned in fillers
