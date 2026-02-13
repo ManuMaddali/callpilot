@@ -38,3 +38,17 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Runtime artifacts
+logs/
+*.log
+*.jsonl
+*.db
+*.sqlite
+*.sqlite3
+:memory:
+
+# Tooling caches / build outputs
+frontend/tsconfig.tsbuildinfo
+backend/.ruff_cache/
+backend/.pytest_cache/
