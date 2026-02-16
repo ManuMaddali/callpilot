@@ -28,6 +28,7 @@ type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "com
 
 const navLinks = [
   { href: "#how-it-works", label: "How It Works" },
+  { href: "/technology", label: "Technology" },
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
 ];
@@ -192,13 +193,23 @@ function Navbar() {
 
         <nav className="hidden items-center gap-8 md:flex">
           {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              {link.label}
-            </a>
+            link.href.startsWith("/") ? (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {link.label}
+              </Link>
+            ) : (
+              <a
+                key={link.href}
+                href={link.href}
+                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {link.label}
+              </a>
+            )
           ))}
         </nav>
 
@@ -231,14 +242,25 @@ function Navbar() {
         <div className="border-t border-border bg-background px-5 pb-6 pt-4 md:hidden">
           <nav className="flex flex-col gap-4">
             {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="text-base font-medium text-foreground"
-                onClick={() => setMobileOpen(false)}
-              >
-                {link.label}
-              </a>
+              link.href.startsWith("/") ? (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-base font-medium text-foreground"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ) : (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="text-base font-medium text-foreground"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {link.label}
+                </a>
+              )
             ))}
           </nav>
           <div className="mt-6 flex flex-col gap-3">
@@ -836,6 +858,9 @@ function Footer() {
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
           <Link href="#how-it-works" className="transition-colors hover:text-foreground">
             How It Works
+          </Link>
+          <Link href="/technology" className="transition-colors hover:text-foreground">
+            Technology
           </Link>
           <Link href="#pricing" className="transition-colors hover:text-foreground">
             Pricing
