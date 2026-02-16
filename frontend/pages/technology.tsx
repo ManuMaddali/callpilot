@@ -81,7 +81,7 @@ export default function TechnologyPage() {
               href="/plumbers"
               className="inline-flex items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-secondary"
             >
-              Back to landing page
+              Back to home
             </Link>
             <ComingSoonButton label="Hear the agent demo" />
           </div>
