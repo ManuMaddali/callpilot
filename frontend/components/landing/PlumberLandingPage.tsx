@@ -210,10 +210,10 @@ function Navbar() {
             Log in
           </Link>
           <Link
-            href="/plumbers/setup"
+            href="/login?next=/plumbers/activate"
             className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
           >
-            Start setup
+            I have an invite
           </Link>
         </div>
 
@@ -246,10 +246,10 @@ function Navbar() {
               Log in
             </Link>
             <Link
-              href="/plumbers/setup"
+              href="/login?next=/plumbers/activate"
               className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
             >
-              Start setup
+              I have an invite
             </Link>
           </div>
         </div>
@@ -280,14 +280,14 @@ function Hero() {
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                href="/plumbers/setup"
+                href="/login?next=/plumbers/activate"
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-7 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
               >
-                Start setup
+                I have an invite
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/plumbers"
+                href="/phone"
                 className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-7 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
               >
                 Book a live demo
@@ -705,7 +705,7 @@ function Pricing() {
             </div>
 
             <div className="mb-8 flex items-end justify-center gap-1">
-              <span className="text-5xl font-bold text-foreground">$349</span>
+              <span className="text-5xl font-bold text-foreground">$159</span>
               <span className="mb-1 text-lg text-muted-foreground">/month</span>
             </div>
 
@@ -721,14 +721,17 @@ function Pricing() {
             </ul>
 
             <Link
-              href="/plumbers/setup"
+              href="/login?next=/plumbers/activate"
               className="flex w-full items-center justify-center rounded-lg bg-primary py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
             >
-              Start setup
+              I have an invite
             </Link>
 
             <p className="mt-4 text-center text-xs text-muted-foreground">
               No credit card required. Cancel anytime.
+            </p>
+            <p className="mt-1 text-center text-xs font-medium text-primary">
+              Early partner pricing available for first 20 plumbing businesses.
             </p>
           </div>
         </div>
@@ -800,14 +803,14 @@ function FinalCTA() {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/plumbers/setup"
+              href="/login?next=/plumbers/activate"
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
             >
-              Start setup
+              I have an invite
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              href="/plumbers"
+              href="/phone"
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-8 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
             >
               Book a live demo
