@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Phone } from "lucide-react";
 
 type NavLink = {
   href: string;
@@ -20,21 +21,22 @@ export default function MarketingLayout({
   showHeader = true,
 }: MarketingLayoutProps) {
   return (
-    <div className="min-h-screen bg-bg text-text">
+    <div className="plumber-theme min-h-screen bg-background text-foreground">
       {showHeader ? (
-        <header className="border-b border-border bg-surface/70 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-5 md:px-6">
-            <Link href="/plumbers" className="flex items-center gap-3">
-              <span className="text-lg font-semibold text-text">Local AI Growth Suite</span>
-              <span className="hidden rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold uppercase tracking-wide text-accent md:inline-flex">
-                For Plumbers
-              </span>
+        <header className="border-b border-border bg-card/70 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4 lg:px-8">
+            <Link href="/plumbers" className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+                <Phone className="h-4 w-4 text-primary-foreground" />
+              </div>
+              <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
             </Link>
+
             <div className="flex items-center gap-4">
               {navLinks.length ? (
-                <nav className="hidden items-center gap-4 text-sm text-muted md:flex">
+                <nav className="hidden items-center gap-4 text-sm text-muted-foreground md:flex">
                   {navLinks.map((link) => (
-                    <a key={link.href} href={link.href} className="transition hover:text-text">
+                    <a key={link.href} href={link.href} className="transition hover:text-foreground">
                       {link.label}
                     </a>
                   ))}
@@ -45,7 +47,7 @@ export default function MarketingLayout({
           </div>
         </header>
       ) : null}
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6 md:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-5 py-8 lg:px-8 lg:py-12">{children}</main>
     </div>
   );
 }

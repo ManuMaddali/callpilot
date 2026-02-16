@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
+import { Phone } from "lucide-react";
 
 import { useAuth } from "../../hooks/useAuth";
 
@@ -32,15 +33,18 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="app-shell flex flex-col md:flex-row">
+    <div className="plumber-theme app-shell flex flex-col md:flex-row">
       <aside className="app-sidebar">
         <div className="space-y-2">
-          <Link href="/plumbers" className="text-lg font-semibold text-text">
-            Local AI Growth Suite
+          <Link href="/plumbers" className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+              <Phone className="h-4 w-4 text-primary-foreground" />
+            </div>
+            <span className="text-lg font-semibold text-text">Plumber AI</span>
           </Link>
-          <p className="text-sm text-muted">Plumber workspace</p>
-          <Link href="/plumbers" className="text-xs font-semibold text-accent">
-            Back to plumber landing →
+          <p className="text-sm text-muted">Workspace</p>
+          <Link href="/plumbers" className="text-xs font-semibold text-accent-strong">
+            Back to home →
           </Link>
         </div>
         <nav className="app-nav">
