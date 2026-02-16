@@ -875,6 +875,19 @@ function Footer() {
 
         <p className="text-sm text-muted-foreground">{new Date().getFullYear()} Plumber AI</p>
       </div>
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-center border-t border-border px-5 py-4 lg:px-8">
+        <p className="text-xs text-muted-foreground">
+          Built by Manu Maddali ·{" "}
+          <Link
+            href="https://x.com/MaddaliManu"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline-offset-4 hover:text-foreground hover:underline"
+          >
+            X @MaddaliManu
+          </Link>
+        </p>
+      </div>
     </footer>
   );
 }
