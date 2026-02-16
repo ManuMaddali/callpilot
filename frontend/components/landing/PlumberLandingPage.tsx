@@ -308,12 +308,7 @@ function Hero() {
                 I have an invite
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                href="/phone"
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-7 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
-              >
-                Book a live demo
-              </Link>
+              <ComingSoonButton label="Book a live demo" />
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
@@ -831,16 +826,29 @@ function FinalCTA() {
               I have an invite
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link
-              href="/phone"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-8 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
-            >
-              Book a live demo
-            </Link>
+            <ComingSoonButton label="Book a live demo" />
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function ComingSoonButton({ label }: { label: string }) {
+  return (
+    <div className="group relative inline-flex">
+      <button
+        type="button"
+        disabled
+        className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-border bg-secondary px-8 py-3.5 text-base font-semibold text-muted-foreground shadow-none"
+        aria-label={`${label} (coming soon)`}
+      >
+        {label}
+      </button>
+      <span className="pointer-events-none absolute -top-10 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground shadow-soft group-hover:block">
+        Live demo is coming soon.
+      </span>
+    </div>
   );
 }
 

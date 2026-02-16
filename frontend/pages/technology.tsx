@@ -9,8 +9,8 @@ const pillars = [
     icon: Sparkles,
   },
   {
-    title: "LangGraph-style orchestration",
-    body: "State-graph orchestration drives missing-field loops, intent routing, and deterministic handoff actions.",
+    title: "Built with LangGraph",
+    body: "LangGraph state orchestration drives missing-field loops, intent routing, and deterministic handoff actions.",
     icon: Waypoints,
   },
   {
@@ -46,7 +46,7 @@ const flow = [
 const stack = [
   "Twilio Voice + Media Streams",
   "OpenAI Realtime",
-  "LangGraph-style call orchestration",
+  "LangGraph orchestration",
   "FastAPI services",
   "Postgres + Redis",
   "Next.js operator surface",
@@ -83,12 +83,7 @@ export default function TechnologyPage() {
             >
               Back to landing page
             </Link>
-            <Link
-              href="/phone"
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
-            >
-              Hear the agent demo
-            </Link>
+            <ComingSoonButton label="Hear the agent demo" />
           </div>
         </div>
 
@@ -153,12 +148,7 @@ export default function TechnologyPage() {
             positioned as a full dispatch ERP replacement. This keeps deployment fast, risk bounded, and ROI measurable.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              href="/phone"
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
-            >
-              Hear the call experience
-            </Link>
+            <ComingSoonButton label="Hear the call experience" />
             <Link
               href="/login?next=/plumbers/activate"
               className="inline-flex items-center justify-center rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-secondary"
@@ -168,12 +158,25 @@ export default function TechnologyPage() {
           </div>
         </section>
 
-        <section className="mt-8">
-          <div className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
-            LangGraph note: orchestration follows a LangGraph-style state graph pattern for call-state transitions and tool routing.
-          </div>
-        </section>
       </main>
+    </div>
+  );
+}
+
+function ComingSoonButton({ label }: { label: string }) {
+  return (
+    <div className="group relative inline-flex">
+      <button
+        type="button"
+        disabled
+        className="inline-flex cursor-not-allowed items-center justify-center rounded-lg border border-border bg-secondary px-5 py-2.5 text-sm font-semibold text-muted-foreground shadow-none"
+        aria-label={`${label} (coming soon)`}
+      >
+        {label}
+      </button>
+      <span className="pointer-events-none absolute -top-10 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground shadow-soft group-hover:block">
+        Live demo is coming soon.
+      </span>
     </div>
   );
 }
