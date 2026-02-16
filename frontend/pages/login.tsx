@@ -52,12 +52,14 @@ export default function LoginPage() {
       <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-soft">
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">Username or email</label>
             <input
               id="email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@company.com"
+              className="mb-0 rounded-xl border border-border bg-white px-4 py-3 text-base text-foreground placeholder:text-muted-foreground shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30"
               required
             />
           </div>
@@ -68,6 +70,8 @@ export default function LoginPage() {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              className="mb-0 rounded-xl border border-border bg-white px-4 py-3 text-base text-foreground placeholder:text-muted-foreground shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30"
               required
             />
           </div>
