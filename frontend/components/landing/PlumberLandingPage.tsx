@@ -79,7 +79,7 @@ const setupSteps = [
     number: "03",
     title: "Go live",
     description:
-      "Your AI receptionist starts answering calls immediately. Get summaries, transcripts, and booked jobs in real time.",
+      "Your AI receptionist starts answering calls immediately. Get summaries, transcripts, and SMS handoff details in real time.",
   },
 ];
 
@@ -121,7 +121,7 @@ const faqs = [
       "Yes. There are no long-term contracts. You can cancel any time from your dashboard.",
   },
   {
-    question: "What if my team wants to review calls before booking?",
+    question: "What if my team wants to review calls before dispatch?",
     answer:
       "Enable approval-first mode. The AI captures leads and details, then waits for your team to approve next actions.",
   },
@@ -132,7 +132,7 @@ const phases: { id: CallPhase; label: string; duration: number }[] = [
   { id: "greeting", label: "AI answers", duration: 2000 },
   { id: "issue", label: "Caller describes issue", duration: 2500 },
   { id: "details", label: "AI collects details", duration: 2500 },
-  { id: "confirm", label: "AI confirms booking", duration: 2000 },
+  { id: "confirm", label: "AI confirms dispatch handoff", duration: 2000 },
   { id: "complete", label: "Call complete", duration: 0 },
 ];
 
@@ -210,10 +210,10 @@ function Navbar() {
             Log in
           </Link>
           <Link
-            href="/signup"
+            href="/plumbers/setup"
             className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
           >
-            Start free trial
+            Start setup
           </Link>
         </div>
 
@@ -246,10 +246,10 @@ function Navbar() {
               Log in
             </Link>
             <Link
-              href="/signup"
+              href="/plumbers/setup"
               className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
             >
-              Start free trial
+              Start setup
             </Link>
           </div>
         </div>
@@ -275,15 +275,15 @@ function Hero() {
 
             <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
               Your AI phone receptionist answers every plumbing call 24/7, captures complete
-              job details, and books appointments while you focus on the work.
+              job details, and sends SMS handoff details to your team and caller.
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                href="/signup"
+                href="/plumbers/setup"
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-7 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
               >
-                Start free trial
+                Start setup
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -297,7 +297,7 @@ function Hero() {
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-primary" />
-                No credit card required
+                Invite-only onboarding
               </span>
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-primary" />
@@ -305,7 +305,7 @@ function Hero() {
               </span>
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-primary" />
-                Cancel anytime
+                SMS handoff included
               </span>
             </div>
           </div>
@@ -314,48 +314,49 @@ function Hero() {
             <div className="space-y-5 rounded-2xl border border-border bg-card p-6 shadow-lg">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Live outcomes
+                  Example workflow
                 </h3>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                   <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
-                  Real-time
+                  Demo
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <MetricCard
                   icon={<PhoneIncoming className="h-4 w-4 text-primary" />}
-                  label="Calls answered"
-                  value="98%"
-                  helper="within 3 rings"
+                  label="Status"
+                  value="24/7"
+                  helper="always-on coverage"
                 />
                 <MetricCard
                   icon={<Clock className="h-4 w-4 text-primary" />}
-                  label="Avg response"
-                  value="< 4 sec"
-                  helper="after-hours included"
+                  label="Response"
+                  value="< 5s"
+                  helper="target answer latency"
                 />
                 <MetricCard
                   icon={<CalendarCheck className="h-4 w-4 text-primary" />}
-                  label="Jobs booked"
-                  value="24"
-                  helper="past 7 days"
+                  label="Output"
+                  value="SMS"
+                  helper="caller + plumber handoff"
                 />
                 <MetricCard
                   icon={<ArrowRight className="h-4 w-4 text-primary" />}
-                  label="Revenue captured"
-                  value="$18.2K"
-                  helper="this month"
+                  label="Intake fields"
+                  value="5"
+                  helper="name, phone, issue, address, urgency"
                 />
               </div>
 
               <div className="space-y-3 rounded-xl border border-border bg-background p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Latest activity
+                  Sample timeline
                 </p>
-                <ActivityRow color="bg-primary" text="Emergency leak call dispatched" time="2 min ago" />
-                <ActivityRow color="bg-emerald-500" text="Appointment booked for Thursday" time="18 min ago" />
-                <ActivityRow color="bg-amber-500" text="Follow-up SMS sent to lead" time="1 hr ago" />
+                <ActivityRow color="bg-primary" text="Caller issue captured" time="Step 1" />
+                <ActivityRow color="bg-emerald-500" text="Urgency assessed and summarized" time="Step 2" />
+                <ActivityRow color="bg-amber-500" text="SMS sent to plumber and caller" time="Step 3" />
+                <p className="text-xs text-muted-foreground">Illustrative demo flow (pre-launch sample)</p>
               </div>
             </div>
           </div>
@@ -686,7 +687,7 @@ function Pricing() {
             One plan. Everything included.
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            No per-minute charges. No hidden fees. Pays for itself with 1-2 booked jobs.
+            No per-minute charges. No hidden fees. Built for fast dispatch handoff and cleaner intake.
           </p>
         </div>
 
@@ -699,7 +700,7 @@ function Pricing() {
             <div className="mb-6 space-y-2 text-center">
               <h3 className="text-2xl font-bold text-foreground">Plumber Pro</h3>
               <p className="text-sm text-muted-foreground">
-                Everything you need to capture calls and book more jobs.
+                Everything you need to capture calls and dispatch faster.
               </p>
             </div>
 
@@ -720,10 +721,10 @@ function Pricing() {
             </ul>
 
             <Link
-              href="/signup"
+              href="/plumbers/setup"
               className="flex w-full items-center justify-center rounded-lg bg-primary py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
             >
-              Start free trial
+              Start setup
             </Link>
 
             <p className="mt-4 text-center text-xs text-muted-foreground">
@@ -799,10 +800,10 @@ function FinalCTA() {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/signup"
+              href="/plumbers/setup"
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
             >
-              Start free trial
+              Start setup
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
