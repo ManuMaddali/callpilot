@@ -215,12 +215,6 @@ function Navbar() {
 
         <div className="hidden items-center gap-3 md:flex">
           <Link
-            href="/login"
-            className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Log in
-          </Link>
-          <Link
             href="/login?next=/plumbers/activate"
             className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
           >
@@ -264,9 +258,6 @@ function Navbar() {
             ))}
           </nav>
           <div className="mt-6 flex flex-col gap-3">
-            <Link href="/login" className="text-center text-sm font-medium text-muted-foreground">
-              Log in
-            </Link>
             <Link
               href="/login?next=/plumbers/activate"
               className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
@@ -876,9 +867,6 @@ function Footer() {
           <Link href="#faq" className="transition-colors hover:text-foreground">
             FAQ
           </Link>
-          <Link href="/login" className="transition-colors hover:text-foreground">
-            Log in
-          </Link>
         </nav>
 
         <p className="text-sm text-muted-foreground">{new Date().getFullYear()} Plumber AI</p>
@@ -894,6 +882,17 @@ function Footer() {
           >
             X @MaddaliManu
           </Link>
+        </p>
+      </div>
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-4 border-t border-border px-5 py-3 lg:px-8">
+        <Link href="/privacy" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+          Privacy
+        </Link>
+        <Link href="/terms" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+          Terms
+        </Link>
+        <p className="text-xs text-muted-foreground">
+          AI-assisted intake only. Final dispatch decisions remain with your team.
         </p>
       </div>
     </footer>
