@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import type { ComponentType, ReactElement } from "react";
 
+import AuthOnboardingLayout from "../components/plumbers/AuthOnboardingLayout";
 import { withProtectedPage } from "../components/ProtectedRoute";
 import { useAuth } from "../hooks/useAuth";
 import { useApi } from "../hooks/useApi";
@@ -885,44 +887,41 @@ function OnboardingPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-4">
-        <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Onboarding</p>
-          <h1 className="text-3xl font-semibold text-text">Set up your business profile</h1>
-        </div>
-        <p className="muted max-w-2xl">
-          Spend a couple minutes here and every module—reviews, social, phone agents—will sound like your team from day one.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {stepLabels.map((label, index) => {
-            const isActive = index === step;
-            return (
-              <div
-                key={label}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
-                  isActive ? "border-accent bg-accent text-white shadow-soft" : "border-border bg-surface text-muted"
-                }`}
-              >
-                <span
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                    isActive ? "bg-white text-text" : "bg-surface-alt text-muted"
+    <AuthOnboardingLayout
+      title="Set up your business profile"
+      subtitle="Configure your workspace once so responses and workflows stay consistent."
+    >
+      <div className="space-y-6">
+        <header className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {stepLabels.map((label, index) => {
+              const isActive = index === step;
+              return (
+                <div
+                  key={label}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+                    isActive ? "border-accent bg-accent text-white shadow-soft" : "border-border bg-surface text-muted"
                   }`}
                 >
-                  {index + 1}
-                </span>
-                {label}
-              </div>
-            );
-          })}
-        </div>
-      </header>
+                  <span
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                      isActive ? "bg-white text-text" : "bg-surface-alt text-muted"
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
+                  {label}
+                </div>
+              );
+            })}
+          </div>
+        </header>
 
-      {error && (
-        <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>
-      )}
+        {error && (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>
+        )}
 
-      <form className="space-y-6" onSubmit={handleSubmit}>
+        <form className="space-y-6" onSubmit={handleSubmit}>
         {step === 0 && (
           <section className="card space-y-6">
             <div className="space-y-1">
@@ -1160,11 +1159,17 @@ function OnboardingPage() {
             </div>
           )}
         </div>
-      </form>
-    </div>
+        </form>
+      </div>
+    </AuthOnboardingLayout>
   );
 }
 
-export default withProtectedPage(OnboardingPage, { allowIncompleteOnboarding: true });
+const ProtectedOnboardingPage = withProtectedPage(OnboardingPage, { allowIncompleteOnboarding: true });
+(ProtectedOnboardingPage as ComponentType<unknown> & { getLayout?: (page: ReactElement) => ReactElement }).getLayout = (
+  page: ReactElement,
+) => page;
+
+export default ProtectedOnboardingPage;
 
 

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import type { ReactElement } from "react";
 
+import AuthOnboardingLayout from "../components/plumbers/AuthOnboardingLayout";
 import { useAuth } from "../hooks/useAuth";
 
 export default function LoginPage() {
@@ -43,12 +45,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg px-4 py-8">
-      <div className="card w-full max-w-md space-y-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold text-text">Log in to Local AI Growth Suite</h1>
-          <p className="muted">Enter the email and password you created during onboarding.</p>
-        </div>
+    <AuthOnboardingLayout
+      title="Log in to your workspace"
+      subtitle="Use the account created through your invite link."
+    >
+      <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-soft">
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
             <label htmlFor="email">Email</label>
@@ -75,26 +76,31 @@ export default function LoginPage() {
             {submitting ? "Signing in…" : "Log in"}
           </button>
         </form>
-        {isAuthenticated && <p className="muted text-center text-sm">Redirecting…</p>}
-        {!isAuthenticated && (
-          <p className="muted text-center text-xs">
-            {isPlumberFunnel ? (
-              <>Got an invite? Use the link we sent you.</>
-            ) : (
-              <>
-                Don&apos;t have an account?{" "}
-                <Link href="/signup" className="text-accent font-medium">
-                  Sign up
-                </Link>
-              </>
-            )}
-          </p>
-        )}
-        {inviteMessage && !isAuthenticated && (
-          <p className="text-center text-sm text-muted">Invite required. Check your email for an invite link.</p>
-        )}
+
+        <div className="mt-4 space-y-2 text-center">
+          {isAuthenticated ? <p className="text-sm text-muted-foreground">Redirecting…</p> : null}
+          {!isAuthenticated && (
+            <p className="text-xs text-muted-foreground">
+              {isPlumberFunnel ? (
+                <>Invite-only access. Use the invite link we sent you.</>
+              ) : (
+                <>
+                  Don&apos;t have an account?{" "}
+                  <Link href="/signup" className="font-medium text-primary hover:underline">
+                    Sign up
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+          {inviteMessage && !isAuthenticated && (
+            <p className="text-sm text-muted-foreground">Invite required. Check your email for an invite link.</p>
+          )}
+        </div>
       </div>
-    </div>
+    </AuthOnboardingLayout>
   );
 }
+
+LoginPage.getLayout = (page: ReactElement) => page;
 

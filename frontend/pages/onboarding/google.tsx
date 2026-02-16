@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
+import type { ComponentType, ReactElement } from "react";
 
+import AuthOnboardingLayout from "../../components/plumbers/AuthOnboardingLayout";
 import { withProtectedPage } from "../../components/ProtectedRoute";
 import { ApiError, useApi } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
@@ -36,33 +38,33 @@ function GoogleOnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-bg px-4 py-12">
-      <div className="mx-auto flex max-w-4xl items-center justify-center">
-        <div className="card w-full max-w-md space-y-4 text-center">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Onboarding · Google</p>
-            <h1 className="text-2xl font-semibold text-text">Connect your Google Business Profile</h1>
-            <p className="muted">
-              Sync reviews, send AI-powered replies, and unlock local SEO insights by linking your Business Profile.
-            </p>
-          </div>
-          {error && (
-            <div className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
-          )}
-          <button type="button" onClick={handleConnect} disabled={loading} className="w-full justify-center">
-            {loading ? "Preparing…" : "Connect Google"}
-          </button>
-          <p className="muted text-sm">
-            You&apos;ll be redirected to Google to authorize access. Once you finish, we&apos;ll bring you right back here.
-          </p>
-          <Link href="/onboarding" className="text-sm font-semibold text-accent hover:underline">
-            Back to onboarding
-          </Link>
-        </div>
+    <AuthOnboardingLayout
+      title="Connect Google Business Profile"
+      subtitle="Sync reviews and streamline follow-up workflows in your workspace."
+    >
+      <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-soft">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Onboarding · Google</p>
+        {error && (
+          <div className="mt-3 rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>
+        )}
+        <button type="button" onClick={handleConnect} disabled={loading} className="mt-4 w-full justify-center">
+          {loading ? "Preparing…" : "Connect Google"}
+        </button>
+        <p className="mt-3 text-sm text-muted-foreground">
+          You&apos;ll be redirected to Google to authorize access. Once complete, we bring you back automatically.
+        </p>
+        <Link href="/onboarding" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
+          Back to onboarding
+        </Link>
       </div>
-    </div>
+    </AuthOnboardingLayout>
   );
 }
 
-export default withProtectedPage(GoogleOnboardingPage);
+const ProtectedGoogleOnboardingPage = withProtectedPage(GoogleOnboardingPage);
+(ProtectedGoogleOnboardingPage as ComponentType<unknown> & { getLayout?: (page: ReactElement) => ReactElement }).getLayout = (
+  page: ReactElement,
+) => page;
+
+export default ProtectedGoogleOnboardingPage;
 

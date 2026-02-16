@@ -62,7 +62,7 @@ export default function PlumberSetupPage() {
       ]}
       ctaSlot={
         <Link href="/login?next=/plumbers/activate" className="app-login">
-          Log in
+          I have an invite
         </Link>
       }
     >
@@ -180,7 +180,7 @@ export default function PlumberSetupPage() {
         <div className="rounded-2xl border border-border bg-surface-alt p-5 text-sm text-muted">
           Already have an account?{" "}
           <Link href="/login?next=/plumbers/activate" className="font-semibold text-accent">
-            Log in to continue
+            Use your invite to continue
           </Link>
           .
         </div>

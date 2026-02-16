@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import type { ReactElement } from "react";
 
+import AuthOnboardingLayout from "../../components/plumbers/AuthOnboardingLayout";
 import { ApiError } from "../../hooks/useApi";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -72,14 +74,13 @@ export default function InviteAcceptPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg px-4 py-10">
-      <div className="card w-full max-w-lg space-y-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold text-text">Create your account</h1>
-          <p className="muted">Use your invite to activate the plumber workspace.</p>
-        </div>
+    <AuthOnboardingLayout
+      title="Accept invite and create your account"
+      subtitle="Set your password to activate your plumber workspace."
+    >
+      <div className="mx-auto w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-soft">
         {!token ? (
-          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger text-center">
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-center text-sm text-danger">
             Invalid invite link.
           </div>
         ) : (
@@ -123,6 +124,8 @@ export default function InviteAcceptPage() {
           </form>
         )}
       </div>
-    </div>
+    </AuthOnboardingLayout>
   );
 }
+
+InviteAcceptPage.getLayout = (page: ReactElement) => page;

@@ -1,0 +1,48 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Phone } from "lucide-react";
+
+type AuthOnboardingLayoutProps = {
+  children: ReactNode;
+  title: string;
+  subtitle?: string;
+};
+
+export default function AuthOnboardingLayout({ children, title, subtitle }: AuthOnboardingLayoutProps) {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card/70 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 lg:px-8">
+          <Link href="/plumbers" className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+              <Phone className="h-4 w-4 text-primary-foreground" />
+            </div>
+            <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
+          </Link>
+          <div className="flex items-center gap-4 text-sm">
+            <Link href="/technology" className="text-muted-foreground transition hover:text-foreground">
+              Technology
+            </Link>
+            <Link
+              href="/privacy"
+              className="text-muted-foreground transition hover:text-foreground"
+            >
+              Privacy
+            </Link>
+            <Link href="/terms" className="text-muted-foreground transition hover:text-foreground">
+              Terms
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-5 py-8 lg:px-8 lg:py-12">
+        <div className="mx-auto max-w-3xl space-y-2 text-center">
+          <h1 className="text-balance text-3xl font-bold tracking-tight md:text-4xl">{title}</h1>
+          {subtitle ? <p className="text-sm leading-relaxed text-muted-foreground md:text-base">{subtitle}</p> : null}
+        </div>
+        <div className="mt-8">{children}</div>
+      </main>
+    </div>
+  );
+}
