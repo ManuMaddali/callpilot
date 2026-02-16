@@ -1,15 +1,10 @@
-import type { GetServerSideProps } from "next";
+import type { ReactElement } from "react";
 
-export const getServerSideProps: GetServerSideProps = async () => {
-  return {
-    redirect: {
-      destination: "/plumbers",
-      permanent: false,
-    },
-  };
-};
+import PlumberLandingPage from "../components/landing/PlumberLandingPage";
 
 export default function Home() {
-  return null;
+  return <PlumberLandingPage />;
 }
+
+Home.getLayout = (page: ReactElement) => page;
 

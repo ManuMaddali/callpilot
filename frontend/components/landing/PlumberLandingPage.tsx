@@ -1,0 +1,877 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  Clock,
+  MapPin,
+  Menu,
+  Phone,
+  PhoneIncoming,
+  PhoneOff,
+  Settings,
+  User,
+  Wrench,
+  X,
+  Zap,
+} from "lucide-react";
+
+type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "complete";
+
+const navLinks = [
+  { href: "#how-it-works", label: "How It Works" },
+  { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
+];
+
+const problems = [
+  {
+    icon: PhoneOff,
+    title: "Missed after-hours calls",
+    description:
+      "62% of plumbing calls come outside business hours. Voicemail does not book jobs. Callers move to the next listing.",
+    stat: "62%",
+    statLabel: "of calls after hours",
+  },
+  {
+    icon: AlertTriangle,
+    title: "Lost emergency jobs",
+    description:
+      "Urgent leak and burst-pipe calls are high-value. If you cannot answer in seconds, that job goes to a competitor.",
+    stat: "$800+",
+    statLabel: "avg emergency job value",
+  },
+  {
+    icon: ClipboardList,
+    title: "Dispatch chaos",
+    description:
+      "Without proper intake (name, address, issue, urgency), your team wastes time on callbacks and missed details.",
+    stat: "3x",
+    statLabel: "more callbacks without intake",
+  },
+];
+
+const setupSteps = [
+  {
+    icon: Phone,
+    number: "01",
+    title: "Connect your number",
+    description:
+      "Forward your business line or get a new local number. We handle porting with no downtime.",
+  },
+  {
+    icon: Settings,
+    number: "02",
+    title: "Configure your rules",
+    description:
+      "Set your service area, hours, emergency routing, and intake questions. Takes about 15 minutes.",
+  },
+  {
+    icon: Zap,
+    number: "03",
+    title: "Go live",
+    description:
+      "Your AI receptionist starts answering calls immediately. Get summaries, transcripts, and booked jobs in real time.",
+  },
+];
+
+const features = [
+  "24/7 AI phone receptionist",
+  "Emergency call routing and dispatch",
+  "Complete intake capture (name, phone, address, issue, urgency)",
+  "Call summaries and full transcripts",
+  "SMS follow-up to leads",
+  "Dedicated plumber onboarding",
+  "Custom service area and hours configuration",
+  "Real-time dashboard and analytics",
+];
+
+const faqs = [
+  {
+    question: "Does the AI handle after-hours and weekend calls?",
+    answer:
+      "Yes. Plumber AI answers every call 24/7, including nights, weekends, and holidays.",
+  },
+  {
+    question: "Can it transfer callers to a real person for emergencies?",
+    answer:
+      "Yes. You configure emergency routing rules. For urgent situations, the AI can transfer directly to your on-call technician.",
+  },
+  {
+    question: "Will I get transcripts and summaries of every call?",
+    answer:
+      "Every call is transcribed and summarized automatically with extracted intake fields.",
+  },
+  {
+    question: "How long does setup take?",
+    answer:
+      "Most plumbing businesses go live in under an hour: connect your number, set rules, and review your script.",
+  },
+  {
+    question: "Can I cancel anytime?",
+    answer:
+      "Yes. There are no long-term contracts. You can cancel any time from your dashboard.",
+  },
+  {
+    question: "What if my team wants to review calls before booking?",
+    answer:
+      "Enable approval-first mode. The AI captures leads and details, then waits for your team to approve next actions.",
+  },
+];
+
+const phases: { id: CallPhase; label: string; duration: number }[] = [
+  { id: "ringing", label: "Incoming call", duration: 1500 },
+  { id: "greeting", label: "AI answers", duration: 2000 },
+  { id: "issue", label: "Caller describes issue", duration: 2500 },
+  { id: "details", label: "AI collects details", duration: 2500 },
+  { id: "confirm", label: "AI confirms booking", duration: 2000 },
+  { id: "complete", label: "Call complete", duration: 0 },
+];
+
+const transcript: { phase: CallPhase; speaker: "caller" | "ai"; text: string }[] = [
+  {
+    phase: "greeting",
+    speaker: "ai",
+    text: "Thank you for calling Mike's Plumbing. How can I help you today?",
+  },
+  {
+    phase: "issue",
+    speaker: "caller",
+    text: "My basement is flooding and water is coming up through the floor drain.",
+  },
+  {
+    phase: "details",
+    speaker: "ai",
+    text: "That sounds urgent. Can I get your name and the best address for the visit?",
+  },
+  {
+    phase: "details",
+    speaker: "caller",
+    text: "Sarah Mitchell, 142 Oak Street, Apt 3B.",
+  },
+  {
+    phase: "confirm",
+    speaker: "ai",
+    text: "Got it, Sarah. I am dispatching our on-call technician now.",
+  },
+  {
+    phase: "complete",
+    speaker: "caller",
+    text: "Perfect. Thank you!",
+  },
+];
+
+const extractedFields = [
+  { icon: User, label: "Name", value: "Sarah Mitchell" },
+  { icon: Phone, label: "Phone", value: "(555) 234-8901" },
+  { icon: Wrench, label: "Issue", value: "Basement flooding, floor drain backup" },
+  { icon: MapPin, label: "Address", value: "142 Oak Street, Apt 3B" },
+  { icon: AlertTriangle, label: "Urgency", value: "Emergency" },
+];
+
+function Navbar() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 lg:px-8">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
+            <Phone className="h-4 w-4 text-primary-foreground" />
+          </div>
+          <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
+        </Link>
+
+        <nav className="hidden items-center gap-8 md:flex">
+          {navLinks.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="hidden items-center gap-3 md:flex">
+          <Link
+            href="/login"
+            className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Log in
+          </Link>
+          <Link
+            href="/signup"
+            className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+          >
+            Start free trial
+          </Link>
+        </div>
+
+        <button
+          type="button"
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary md:hidden"
+          onClick={() => setMobileOpen((prev) => !prev)}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        >
+          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
+
+      {mobileOpen && (
+        <div className="border-t border-border bg-background px-5 pb-6 pt-4 md:hidden">
+          <nav className="flex flex-col gap-4">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="text-base font-medium text-foreground"
+                onClick={() => setMobileOpen(false)}
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <div className="mt-6 flex flex-col gap-3">
+            <Link href="/login" className="text-center text-sm font-medium text-muted-foreground">
+              Log in
+            </Link>
+            <Link
+              href="/signup"
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
+            >
+              Start free trial
+            </Link>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="relative overflow-hidden pb-16 pt-12 md:pb-24 md:pt-20">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="flex flex-col items-start gap-12 lg:flex-row lg:items-center lg:gap-16">
+          <div className="flex-1 space-y-8">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-sm font-medium text-muted-foreground shadow-sm">
+              <span className="h-2 w-2 animate-pulse-soft rounded-full bg-primary" />
+              Built for plumbing businesses
+            </div>
+
+            <h1 className="text-balance text-4xl font-bold leading-tight tracking-tight text-foreground md:text-5xl lg:text-6xl">
+              Every missed call is a job lost. <span className="text-primary">Stop losing them.</span>
+            </h1>
+
+            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
+              Your AI phone receptionist answers every plumbing call 24/7, captures complete
+              job details, and books appointments while you focus on the work.
+            </p>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-7 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+              >
+                Start free trial
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/plumbers"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-7 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
+              >
+                Book a live demo
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                No credit card required
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                Live in under 1 hour
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-primary" />
+                Cancel anytime
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full max-w-md lg:max-w-sm xl:max-w-md">
+            <div className="space-y-5 rounded-2xl border border-border bg-card p-6 shadow-lg">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Live outcomes
+                </h3>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                  <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
+                  Real-time
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <MetricCard
+                  icon={<PhoneIncoming className="h-4 w-4 text-primary" />}
+                  label="Calls answered"
+                  value="98%"
+                  helper="within 3 rings"
+                />
+                <MetricCard
+                  icon={<Clock className="h-4 w-4 text-primary" />}
+                  label="Avg response"
+                  value="< 4 sec"
+                  helper="after-hours included"
+                />
+                <MetricCard
+                  icon={<CalendarCheck className="h-4 w-4 text-primary" />}
+                  label="Jobs booked"
+                  value="24"
+                  helper="past 7 days"
+                />
+                <MetricCard
+                  icon={<ArrowRight className="h-4 w-4 text-primary" />}
+                  label="Revenue captured"
+                  value="$18.2K"
+                  helper="this month"
+                />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-border bg-background p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Latest activity
+                </p>
+                <ActivityRow color="bg-primary" text="Emergency leak call dispatched" time="2 min ago" />
+                <ActivityRow color="bg-emerald-500" text="Appointment booked for Thursday" time="18 min ago" />
+                <ActivityRow color="bg-amber-500" text="Follow-up SMS sent to lead" time="1 hr ago" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MetricCard({
+  icon,
+  label,
+  value,
+  helper,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  helper: string;
+}) {
+  return (
+    <div className="space-y-1.5 rounded-xl border border-border bg-background p-3.5">
+      <div className="flex items-center gap-2">
+        {icon}
+        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      </div>
+      <p className="text-2xl font-bold text-foreground">{value}</p>
+      <p className="text-xs text-muted-foreground">{helper}</p>
+    </div>
+  );
+}
+
+function ActivityRow({ color, text, time }: { color: string; text: string; time: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className={`h-2 w-2 flex-shrink-0 rounded-full ${color}`} />
+      <p className="flex-1 text-sm text-foreground">{text}</p>
+      <span className="text-xs text-muted-foreground">{time}</span>
+    </div>
+  );
+}
+
+function ProblemCards() {
+  return (
+    <section className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">The problem</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Your phone is your biggest revenue leak
+          </h2>
+          <p className="text-lg leading-relaxed text-muted-foreground">
+            Plumbing businesses lose thousands every month to unanswered calls and incomplete intake.
+          </p>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-3">
+          {problems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="group rounded-2xl border border-border bg-card p-7 shadow-sm transition-all hover:border-primary/30 hover:shadow-md"
+              >
+                <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+                  <Icon className="h-6 w-6 text-primary" />
+                </div>
+                <h3 className="mb-2 text-lg font-bold text-foreground">{item.title}</h3>
+                <p className="mb-5 text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+                <div className="flex items-end gap-2 border-t border-border pt-5">
+                  <span className="text-3xl font-bold text-primary">{item.stat}</span>
+                  <span className="pb-1 text-sm text-muted-foreground">{item.statLabel}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CallDemo() {
+  const [currentPhaseIndex, setCurrentPhaseIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+
+  const advancePhase = useCallback(() => {
+    setCurrentPhaseIndex((prev) => {
+      if (prev < phases.length - 1) {
+        return prev + 1;
+      }
+      setIsPlaying(false);
+      return prev;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      return;
+    }
+    const phase = phases[currentPhaseIndex];
+    if (phase.duration === 0) {
+      setIsPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(advancePhase, phase.duration);
+    return () => window.clearTimeout(timer);
+  }, [advancePhase, currentPhaseIndex, isPlaying]);
+
+  const handlePlay = () => {
+    if (currentPhaseIndex >= phases.length - 1) {
+      setCurrentPhaseIndex(0);
+    }
+    setHasStarted(true);
+    setIsPlaying(true);
+  };
+
+  const visibleTranscript = transcript.filter((msg) => {
+    const msgPhaseIdx = phases.findIndex((phase) => phase.id === msg.phase);
+    return msgPhaseIdx <= currentPhaseIndex;
+  });
+
+  const showFields = currentPhaseIndex >= 3;
+
+  return (
+    <section id="how-it-works" className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">See it in action</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Watch the AI handle a real plumbing call
+          </h2>
+          <p className="text-lg leading-relaxed text-muted-foreground">
+            From first ring to dispatched technician in under 90 seconds.
+          </p>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+          <div className="grid lg:grid-cols-[1fr_360px]">
+            <div className="border-b border-border p-6 md:p-8 lg:border-b-0 lg:border-r">
+              <div className="mb-8 flex items-center gap-1.5 overflow-x-auto pb-2">
+                {phases.map((phase, idx) => {
+                  const isActive = idx === currentPhaseIndex;
+                  const isDone = idx < currentPhaseIndex;
+                  return (
+                    <div key={phase.id} className="flex items-center gap-1.5">
+                      <div
+                        className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                          isActive
+                            ? "bg-primary text-primary-foreground"
+                            : isDone
+                              ? "bg-primary/10 text-primary"
+                              : "bg-secondary text-muted-foreground"
+                        }`}
+                      >
+                        {isDone && <CheckCircle2 className="h-3 w-3" />}
+                        {isActive && <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary-foreground" />}
+                        {phase.label}
+                      </div>
+                      {idx < phases.length - 1 && (
+                        <div className={`h-px w-3 flex-shrink-0 ${isDone ? "bg-primary/40" : "bg-border"}`} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {!hasStarted && (
+                <div className="mb-8 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handlePlay}
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+                  >
+                    <PhoneIncoming className="h-4 w-4" />
+                    Simulate incoming call
+                  </button>
+                </div>
+              )}
+
+              {hasStarted && (
+                <div className="space-y-4">
+                  {currentPhaseIndex === 0 && isPlaying && (
+                    <div className="flex items-center justify-center gap-3 rounded-xl bg-primary/5 px-5 py-6">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+                        <PhoneIncoming className="h-5 w-5 animate-pulse-soft text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">Incoming call...</p>
+                        <p className="text-xs text-muted-foreground">(555) 234-8901</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {visibleTranscript.map((msg, idx) => (
+                    <div
+                      key={`${msg.phase}-${idx}`}
+                      className="animate-fade-in-up flex gap-3"
+                      style={{ animationDelay: `${idx * 0.05}s` }}
+                    >
+                      <div
+                        className={`mt-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${
+                          msg.speaker === "ai" ? "bg-primary/10" : "bg-secondary"
+                        }`}
+                      >
+                        {msg.speaker === "ai" ? (
+                          <Bot className="h-4 w-4 text-primary" />
+                        ) : (
+                          <User className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </div>
+                      <div className="flex-1">
+                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {msg.speaker === "ai" ? "AI Receptionist" : "Caller"}
+                        </p>
+                        <p className="text-sm leading-relaxed text-foreground">{msg.text}</p>
+                      </div>
+                    </div>
+                  ))}
+
+                  {currentPhaseIndex >= phases.length - 1 && (
+                    <div className="mt-6 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={handlePlay}
+                        className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground transition-all hover:bg-secondary active:scale-[0.98]"
+                      >
+                        Replay demo
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-background p-6 md:p-8">
+              <h4 className="mb-5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Extracted intake fields
+              </h4>
+              <div className="space-y-4">
+                {extractedFields.map((field) => {
+                  const Icon = field.icon;
+                  return (
+                    <div
+                      key={field.label}
+                      className={`flex items-start gap-3 transition-all duration-300 ${
+                        showFields ? "translate-y-0 opacity-100" : "translate-y-1 opacity-30"
+                      }`}
+                    >
+                      <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                        <Icon className="h-4 w-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {field.label}
+                        </p>
+                        <p className="text-sm font-medium text-foreground">{showFields ? field.value : "---"}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {showFields && (
+                <div className="animate-fade-in mt-8 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                  <div className="mb-2 flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    <p className="text-sm font-semibold text-foreground">Auto-generated summary</p>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Emergency dispatch created for Sarah Mitchell at 142 Oak St. On-call technician
+                    notified via SMS. Confirmation sent to caller.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SetupSteps() {
+  return (
+    <section className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">How it works</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            From setup to live calls in under an hour
+          </h2>
+        </div>
+
+        <div className="grid gap-8 md:grid-cols-3">
+          {setupSteps.map((step, index) => {
+            const Icon = step.icon;
+            return (
+              <div key={step.title} className="relative flex flex-col items-center text-center">
+                {index < setupSteps.length - 1 && (
+                  <div className="absolute left-[calc(50%+36px)] top-9 hidden h-px w-[calc(100%-72px)] bg-border md:block" />
+                )}
+                <div className="relative mb-6 flex h-[72px] w-[72px] items-center justify-center rounded-2xl border border-border bg-card shadow-sm">
+                  <Icon className="h-7 w-7 text-primary" />
+                  <span className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                    {step.number}
+                  </span>
+                </div>
+                <h3 className="mb-2 text-lg font-bold text-foreground">{step.title}</h3>
+                <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">{step.description}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Pricing() {
+  return (
+    <section id="pricing" className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">Pricing</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            One plan. Everything included.
+          </h2>
+          <p className="text-lg leading-relaxed text-muted-foreground">
+            No per-minute charges. No hidden fees. Pays for itself with 1-2 booked jobs.
+          </p>
+        </div>
+
+        <div className="mx-auto max-w-lg">
+          <div className="relative rounded-2xl border-2 border-primary bg-card p-8 shadow-lg md:p-10">
+            <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-5 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground">
+              Most popular
+            </span>
+
+            <div className="mb-6 space-y-2 text-center">
+              <h3 className="text-2xl font-bold text-foreground">Plumber Pro</h3>
+              <p className="text-sm text-muted-foreground">
+                Everything you need to capture calls and book more jobs.
+              </p>
+            </div>
+
+            <div className="mb-8 flex items-end justify-center gap-1">
+              <span className="text-5xl font-bold text-foreground">$349</span>
+              <span className="mb-1 text-lg text-muted-foreground">/month</span>
+            </div>
+
+            <ul className="mb-8 space-y-3">
+              {features.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
+                    <Check className="h-3 w-3 text-primary" strokeWidth={3} />
+                  </div>
+                  <span className="text-sm text-foreground">{feature}</span>
+                </li>
+              ))}
+            </ul>
+
+            <Link
+              href="/signup"
+              className="flex w-full items-center justify-center rounded-lg bg-primary py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+            >
+              Start free trial
+            </Link>
+
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              No credit card required. Cancel anytime.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FAQ() {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+
+  return (
+    <section id="faq" className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Common questions
+          </h2>
+        </div>
+
+        <div className="mx-auto max-w-2xl space-y-3">
+          {faqs.map((item, index) => {
+            const isOpen = openIndex === index;
+            return (
+              <div
+                key={item.question}
+                className="rounded-xl border border-border bg-card shadow-sm transition-all"
+              >
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
+                  onClick={() => setOpenIndex(isOpen ? null : index)}
+                  aria-expanded={isOpen}
+                >
+                  <span className="text-base font-semibold text-foreground">{item.question}</span>
+                  <ChevronDown
+                    className={`h-5 w-5 flex-shrink-0 text-muted-foreground transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                <div
+                  className={`overflow-hidden transition-all duration-200 ${
+                    isOpen ? "max-h-96 pb-5" : "max-h-0"
+                  }`}
+                >
+                  <p className="px-6 text-sm leading-relaxed text-muted-foreground">{item.answer}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FinalCTA() {
+  return (
+    <section className="py-16 md:py-24">
+      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="rounded-2xl border border-primary/20 bg-primary/5 px-8 py-14 text-center md:px-16 md:py-20">
+          <h2 className="mx-auto max-w-2xl text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Stop losing jobs to missed calls. Go live today.
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground">
+            Join plumbing teams that never miss a call. Setup takes under an hour.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/signup"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
+            >
+              Start free trial
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/plumbers"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-8 py-3.5 text-base font-semibold text-foreground shadow-sm transition-all hover:bg-secondary active:scale-[0.98]"
+            >
+              Book a live demo
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-t border-border bg-card">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-5 py-10 md:flex-row lg:px-8">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
+            <Phone className="h-4 w-4 text-primary-foreground" />
+          </div>
+          <span className="text-lg font-bold tracking-tight text-foreground">Plumber AI</span>
+        </div>
+
+        <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+          <Link href="#how-it-works" className="transition-colors hover:text-foreground">
+            How It Works
+          </Link>
+          <Link href="#pricing" className="transition-colors hover:text-foreground">
+            Pricing
+          </Link>
+          <Link href="#faq" className="transition-colors hover:text-foreground">
+            FAQ
+          </Link>
+          <Link href="/login" className="transition-colors hover:text-foreground">
+            Log in
+          </Link>
+        </nav>
+
+        <p className="text-sm text-muted-foreground">{new Date().getFullYear()} Plumber AI</p>
+      </div>
+    </footer>
+  );
+}
+
+export default function PlumberLandingPage() {
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <Navbar />
+      <main className="flex-1">
+        <Hero />
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <hr className="border-border" />
+        </div>
+        <ProblemCards />
+        <div className="bg-secondary/50">
+          <CallDemo />
+        </div>
+        <SetupSteps />
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <hr className="border-border" />
+        </div>
+        <Pricing />
+        <FAQ />
+        <FinalCTA />
+      </main>
+      <Footer />
+    </div>
+  );
+}
