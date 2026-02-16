@@ -45,6 +45,7 @@ def create_plumber_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.ALLOWED_ORIGINS,
+        allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX,
         allow_credentials=settings.ALLOW_CREDENTIALS,
         allow_methods=["*"],
         allow_headers=["*"],

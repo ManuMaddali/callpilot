@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     )
     FRONTEND_URL: str = Field(default="http://localhost:3000", description="Primary frontend origin.")
     ALLOWED_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"], description="CORS origins.")
+    # Useful for Vercel preview domains in staging. When set, CORSMiddleware will
+    # allow origins that match the regex (in addition to explicit origins).
+    ALLOWED_ORIGIN_REGEX: str | None = Field(
+        default=None,
+        description="Optional regex for allowed CORS origins (FastAPI CORSMiddleware allow_origin_regex).",
+    )
     ALLOW_CREDENTIALS: bool = Field(default=True, description="Allow CORS credential headers.")
 
     SECRET_KEY: str = Field(default="change-me-in-production", description="Secret used for signing JWT tokens.")
