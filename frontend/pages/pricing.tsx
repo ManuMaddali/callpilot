@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useState } from "react";
 
@@ -210,6 +211,18 @@ export default function PricingPage() {
                 </div>
               );
             })}
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-4 border-t border-border pt-4">
+            <Link href="/privacy" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+              Privacy
+            </Link>
+            <Link href="/terms" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+              Terms
+            </Link>
+            <p className="text-xs text-muted-foreground">
+              AI-assisted intake only. Final dispatch decisions remain with your team.
+            </p>
           </div>
         </>
       )}
