@@ -24,7 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 
-type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "complete";
+type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "qa" | "complete";
 
 const navLinks = [
   { href: "#how-it-works", label: "How It Works" },
@@ -134,6 +134,7 @@ const phases: { id: CallPhase; label: string; duration: number }[] = [
   { id: "issue", label: "Caller describes issue", duration: 2500 },
   { id: "details", label: "AI collects details", duration: 2500 },
   { id: "confirm", label: "AI confirms dispatch handoff", duration: 2000 },
+  { id: "qa", label: "Caller asks follow-ups", duration: 3200 },
   { id: "complete", label: "Call complete", duration: 0 },
 ];
 
@@ -164,6 +165,26 @@ const transcript: { phase: CallPhase; speaker: "caller" | "ai"; text: string }[]
     text: "Got it, Sarah. I am dispatching our on-call technician now.",
   },
   {
+    phase: "qa",
+    speaker: "caller",
+    text: "Before I go, where is the main water shutoff usually located?",
+  },
+  {
+    phase: "qa",
+    speaker: "ai",
+    text: "Usually where the water line enters the home, often by the front hose bib, garage wall, basement perimeter, or utility closet. If you can safely locate it, turn it clockwise to reduce flow.",
+  },
+  {
+    phase: "qa",
+    speaker: "caller",
+    text: "Can you text me and the plumber what you captured?",
+  },
+  {
+    phase: "qa",
+    speaker: "ai",
+    text: "Absolutely. I’m sending a summary to you and the on-call technician now.",
+  },
+  {
     phase: "complete",
     speaker: "caller",
     text: "Perfect. Thank you!",
@@ -176,6 +197,19 @@ const extractedFields = [
   { icon: Wrench, label: "Issue", value: "Basement flooding, floor drain backup" },
   { icon: MapPin, label: "Address", value: "142 Oak Street, Apt 3B" },
   { icon: AlertTriangle, label: "Urgency", value: "Emergency" },
+];
+
+const smsPreviews = [
+  {
+    title: "SMS to plumber",
+    recipient: "On-call tech",
+    body: "Emergency lead: Sarah Mitchell, 142 Oak St Apt 3B. Basement flooding via floor drain backup. Callback: (555) 234-8901. Priority: urgent.",
+  },
+  {
+    title: "SMS to caller",
+    recipient: "Sarah Mitchell",
+    body: "Thanks for calling Mike's Plumbing. We captured your emergency details and alerted our on-call technician. We'll call you shortly at (555) 234-8901.",
+  },
 ];
 
 function Navbar() {
@@ -488,7 +522,10 @@ function CallDemo() {
     return msgPhaseIdx <= currentPhaseIndex;
   });
 
-  const showFields = currentPhaseIndex >= 3;
+  const detailsStepIndex = phases.findIndex((phase) => phase.id === "details");
+  const qaStepIndex = phases.findIndex((phase) => phase.id === "qa");
+  const showFields = currentPhaseIndex >= detailsStepIndex;
+  const showSmsPreview = currentPhaseIndex >= qaStepIndex;
 
   return (
     <section id="how-it-works" className="py-16 md:py-24">
@@ -504,8 +541,8 @@ function CallDemo() {
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
-          <div className="grid lg:grid-cols-[1fr_360px]">
-            <div className="border-b border-border p-6 md:p-8 lg:border-b-0 lg:border-r">
+          <div className="flex flex-col lg:flex-row">
+            <div className="min-w-0 flex-1 border-b border-border p-6 md:p-8 lg:border-b-0 lg:border-r">
               <div className="mb-8 flex items-center gap-1.5 overflow-x-auto pb-2">
                 {phases.map((phase, idx) => {
                   const isActive = idx === currentPhaseIndex;
@@ -601,7 +638,7 @@ function CallDemo() {
               )}
             </div>
 
-            <div className="bg-background p-6 md:p-8">
+            <div className="bg-background p-6 md:p-8 lg:w-[340px] lg:flex-shrink-0">
               <h4 className="mb-5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                 Extracted intake fields
               </h4>
@@ -639,6 +676,21 @@ function CallDemo() {
                     Emergency dispatch created for Sarah Mitchell at 142 Oak St. On-call technician
                     notified via SMS. Confirmation sent to caller.
                   </p>
+                </div>
+              )}
+
+              {showSmsPreview && (
+                <div className="animate-fade-in mt-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Outbound SMS previews
+                  </p>
+                  {smsPreviews.map((sms) => (
+                    <div key={sms.title} className="rounded-xl border border-border bg-card p-3">
+                      <p className="text-xs font-semibold text-foreground">{sms.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">To: {sms.recipient}</p>
+                      <p className="mt-2 text-xs leading-relaxed text-foreground">{sms.body}</p>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
