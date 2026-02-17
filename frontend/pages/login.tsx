@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import type { ReactElement } from "react";
 
@@ -8,13 +8,13 @@ import { useAuth } from "../hooks/useAuth";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated, isLoading } = useAuth();
+  const { login, isAuthenticated, isLoading, business } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const nextRoute = useMemo(() => {
+  const requestedNextRoute = useMemo(() => {
     const query = router.query.next;
     if (typeof query === "string" && query.startsWith("/")) {
       return query;
@@ -22,21 +22,37 @@ export default function LoginPage() {
     return "/dashboard";
   }, [router.query.next]);
 
-  const isPlumberFunnel = nextRoute.startsWith("/plumbers");
+  const isPlumberFunnel = requestedNextRoute.startsWith("/plumbers");
   const inviteMessage = typeof router.query.message === "string" && router.query.message === "invite_required";
+
+  const resolveNextRoute = useCallback(
+    (category: string | undefined, onboardingComplete: boolean | undefined) => {
+      const defaultRoute = category === "plumber" ? "/plumbers/app/overview" : "/dashboard";
+      const normalized = requestedNextRoute || defaultRoute;
+      if (category === "plumber") {
+        if (!onboardingComplete) {
+          return "/plumbers/setup";
+        }
+        return normalized.startsWith("/plumbers") ? normalized : "/plumbers/app/overview";
+      }
+      return normalized;
+    },
+    [requestedNextRoute]
+  );
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      void router.replace(nextRoute);
+      void router.replace(resolveNextRoute(business?.category, business?.onboarding_complete));
     }
-  }, [isAuthenticated, isLoading, nextRoute, router]);
+  }, [business?.category, business?.onboarding_complete, isAuthenticated, isLoading, resolveNextRoute, router]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      await login(email, password);
+      const response = await login(email, password);
+      void router.replace(resolveNextRoute(response.business.category, response.business.onboarding_complete));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to login.");
     } finally {

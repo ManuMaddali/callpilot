@@ -13,12 +13,20 @@ export function withProtectedPage<P extends object>(PageComponent: ComponentType
   function ProtectedPage(props: P) {
     const { allowIncompleteOnboarding = false } = options;
     const router = useRouter();
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, business } = useAuth();
     const loginDestination = useMemo(() => {
       return router.asPath && router.asPath !== "/login"
         ? { pathname: "/login", query: { next: router.asPath } }
         : { pathname: "/login" };
     }, [router.asPath]);
+
+    const onboardingDestination = useMemo(() => {
+      // Plumber accounts should never be pushed through the legacy SMB onboarding wizard.
+      if (business?.category === "plumber") {
+        return "/plumbers/setup";
+      }
+      return "/onboarding";
+    }, [business?.category]);
 
     useEffect(() => {
       if (!isLoading && !isAuthenticated) {
@@ -37,13 +45,13 @@ export function withProtectedPage<P extends object>(PageComponent: ComponentType
       !onboardingLoading &&
       onboardingStatus &&
       !onboardingStatus.onboarding_complete &&
-      router.pathname !== "/onboarding";
+      router.pathname !== onboardingDestination;
 
     useEffect(() => {
       if (shouldRedirectToOnboarding) {
-        void router.replace("/onboarding");
+        void router.replace(onboardingDestination);
       }
-    }, [router, shouldRedirectToOnboarding]);
+    }, [onboardingDestination, router, shouldRedirectToOnboarding]);
 
     if (isLoading || (shouldCheckOnboarding && onboardingLoading)) {
       return <p className="muted">Checking workspace access…</p>;
