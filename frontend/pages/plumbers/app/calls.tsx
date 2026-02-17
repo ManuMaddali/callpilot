@@ -1,5 +1,7 @@
 import type { ReactElement } from "react";
 import { useMemo, useState } from "react";
+import { useEffect } from "react";
+import { useRouter } from "next/router";
 
 import { withProtectedPage } from "../../../components/ProtectedRoute";
 import PlumberCallList, { type PlumberCall } from "../../../components/plumbers/PlumberCallList";
@@ -18,11 +20,21 @@ const filterOptions = [
 type FilterValue = (typeof filterOptions)[number]["value"];
 
 function PlumberCallsPage() {
+  const router = useRouter();
   const [activeFilter, setActiveFilter] = useState<FilterValue>("all");
   const { calls, loading, error, refresh } = usePlumberCallsList({ limit: 50 });
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
   const { call: callDetail, loading: detailLoading, error: detailError, refresh: refreshDetail } =
     usePlumberCallDetail(selectedCallId);
+
+  useEffect(() => {
+    const queryValue = router.query.callId;
+    if (typeof queryValue !== "string" || !queryValue) {
+      return;
+    }
+    // Only set from query if we haven't picked something already.
+    setSelectedCallId((prev) => prev ?? queryValue);
+  }, [router.query.callId]);
 
   const filteredCalls = useMemo(() => {
     if (activeFilter === "all") {
