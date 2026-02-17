@@ -33,6 +33,11 @@ export default function LoginPage() {
         if (!onboardingComplete) {
           return "/plumbers/setup";
         }
+        // If already onboarded, never send plumbers back to the setup/activate funnel.
+        // This avoids "onboarding again" when a login link uses next=/plumbers/activate.
+        if (normalized === "/plumbers/setup" || normalized === "/plumbers/activate") {
+          return "/plumbers/app/overview";
+        }
         return normalized.startsWith("/plumbers") ? normalized : "/plumbers/app/overview";
       }
       return normalized;

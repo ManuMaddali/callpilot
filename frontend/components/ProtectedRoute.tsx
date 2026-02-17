@@ -83,6 +83,11 @@ export function withProtectedPage<P extends object>(PageComponent: ComponentType
 
   ProtectedPage.displayName = `withProtectedPage(${PageComponent.displayName || PageComponent.name || "Component"})`;
 
+  // Preserve Next.js per-page layout on wrapped pages.
+  // Without this, pages that set `Page.getLayout = ...` will silently fall back
+  // to the default Layout (causing plumber pages to render the legacy shell).
+  (ProtectedPage as unknown as { getLayout?: unknown }).getLayout = (PageComponent as unknown as { getLayout?: unknown }).getLayout;
+
   return ProtectedPage;
 }
 
