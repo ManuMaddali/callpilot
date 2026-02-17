@@ -26,6 +26,7 @@ def upsert_plumber_onboarding(
 
     current_business.name = payload.business_name
     current_business.phone = payload.business_phone
+    current_business.category = "plumber"
     current_business.onboarding_complete = True
 
     config.vertical_type = "plumber"

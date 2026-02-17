@@ -174,11 +174,36 @@ def require_social_feature(
     )
 
 
+def _is_plumber_vertical(current_business: Business) -> bool:
+    """Best-effort plumber detection for phone-first workflow.
+
+    Some plumber accounts reach the plumber UI before `business.category` is set
+    to "plumber". In those cases we can still identify them via the phone agent
+    config (or profile) vertical type.
+    """
+
+    category = str(getattr(current_business, "category", "") or "").strip().lower()
+    if category in {"plumber", "plumbers", "plumbing"} or "plumb" in category:
+        return True
+
+    agent_config = getattr(current_business, "phone_agent_config", None)
+    vertical_type = str(getattr(agent_config, "vertical_type", "") or "").strip().lower()
+    if vertical_type == "plumber":
+        return True
+
+    profile = getattr(current_business, "profile", None)
+    profile_vertical = str(getattr(profile, "vertical_type", "") or "").strip().lower()
+    if profile_vertical == "plumber":
+        return True
+
+    return False
+
+
 def require_phone_feature(
     current_business: Annotated[Business, Depends(get_current_business)],
 ) -> None:
     # Plumber workflow is phone-first; don't gate it behind subscription flags.
-    if (current_business.category or "").lower() == "plumber":
+    if _is_plumber_vertical(current_business):
         return
     _ensure_feature_enabled(
         current_business,

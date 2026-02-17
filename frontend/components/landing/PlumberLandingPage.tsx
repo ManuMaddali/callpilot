@@ -14,15 +14,19 @@ import {
   Clock,
   MapPin,
   Menu,
+  Moon,
   Phone,
   PhoneIncoming,
   PhoneOff,
   Settings,
+  Sun,
   User,
   Wrench,
   X,
   Zap,
 } from "lucide-react";
+
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 
 type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "qa" | "complete";
 
@@ -214,6 +218,7 @@ const smsPreviews = [
 
 function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { theme, toggleTheme } = usePlumberTheme();
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
@@ -248,6 +253,15 @@ function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
+          <button
+            type="button"
+            className="secondary"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === "dark" ? "Light" : "Dark"}
+          </button>
           <Link
             href="/login?next=/plumbers/activate"
             className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
@@ -292,6 +306,18 @@ function Navbar() {
             ))}
           </nav>
           <div className="mt-6 flex flex-col gap-3">
+            <button
+              type="button"
+              className="secondary w-full"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => {
+                toggleTheme();
+                setMobileOpen(false);
+              }}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
             <Link
               href="/login?next=/plumbers/activate"
               className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
@@ -953,7 +979,7 @@ function Footer() {
 
 export default function PlumberLandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="plumber-theme flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
       <main className="flex-1">
         <Hero />

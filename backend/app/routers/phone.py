@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.dependencies import get_current_business, get_current_user, require_phone_feature
+from app.dependencies import get_current_business, get_current_user
 from app.models import PhoneAgentConfig, PhoneCall, PhoneOrder, PhoneOrderItem
 from app.schemas import (
     PhoneAgentConfigCreate,
@@ -45,7 +45,9 @@ from app.services.phone_agent import (
 from app.services.plumber_safe_fields import extract_plumber_safe_fields
 from app.services.twilio_phone import normalize_phone_number
 
-router = APIRouter(prefix="/phone", tags=["phone"], dependencies=[Depends(require_phone_feature)])
+# NOTE: The plumber funnel is phone-first. We do not gate phone APIs behind
+# legacy subscription/Stripe feature flags.
+router = APIRouter(prefix="/phone", tags=["phone"])
 
 
 @router.post("/context", response_model=PhoneAgentConfigOut)

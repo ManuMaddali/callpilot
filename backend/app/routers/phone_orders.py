@@ -9,12 +9,13 @@ from sqlalchemy.orm import Session, selectinload
 from zoneinfo import ZoneInfo
 
 from app.db import get_db
-from app.dependencies import get_current_business, get_current_user, require_phone_feature
+from app.dependencies import get_current_business, get_current_user
 from app.logger import get_logger
 from app.models import Business, PhoneOrder, PhoneOrderItem
 from app.schemas.phone_orders import PhoneOrderOut, PhoneOrderUpdate, serialize_phone_order
 
-router = APIRouter(prefix="/phone/orders", tags=["phone_orders"], dependencies=[Depends(require_phone_feature)])
+# Legacy subscription/Stripe feature gating removed for plumber funnel.
+router = APIRouter(prefix="/phone/orders", tags=["phone_orders"])
 logger = get_logger(__name__)
 
 STAFF_MUTABLE_STATUSES = {"new", "in_progress", "ready", "completed", "cancelled"}

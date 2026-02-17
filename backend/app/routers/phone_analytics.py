@@ -10,13 +10,12 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.dependencies import get_current_business, require_phone_feature
+from app.dependencies import get_current_business
 from app.models import Business, PhoneCall, PhoneOrder, PhoneTranscript
 
 router = APIRouter(
     prefix="/phone/analytics",
     tags=["phone_analytics"],
-    dependencies=[Depends(require_phone_feature)],
 )
 
 

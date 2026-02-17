@@ -6,18 +6,22 @@ import PlumberLayout from "../../../components/plumbers/PlumberLayout";
 import { ApiError, useApi } from "../../../hooks/useApi";
 import type { PhoneAgentConfig } from "../../../types/phone";
 
+const COMMON_TIMEZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "UTC",
+] as const;
+
 function PlumberSettingsPage() {
   const api = useApi();
-  const [intakeToggles, setIntakeToggles] = useState({
-    collectAddress: true,
-    askUrgency: true,
-    requestPhotos: false,
-  });
-
-  const [keywords, setKeywords] = useState("flooding, burst pipe, gas smell, no hot water");
-  const [coverageHours, setCoverageHours] = useState({ start: "06:00", end: "20:00" });
-  const [escalationMethod, setEscalationMethod] = useState("sms");
   const [agentConfig, setAgentConfig] = useState<PhoneAgentConfig | null>(null);
+  const [coverageHours, setCoverageHours] = useState({ start: "08:00", end: "18:00" });
+  const [timeZone, setTimeZone] = useState("America/New_York");
+  const [hoursSaving, setHoursSaving] = useState(false);
+  const [hoursMessage, setHoursMessage] = useState<string | null>(null);
   const [smsSettings, setSmsSettings] = useState({
     enabled: true,
     mode: "all" as "all" | "important_only",
@@ -59,6 +63,11 @@ function PlumberSettingsPage() {
         const allowlist = Array.isArray(config?.test_allowlist) ? config.test_allowlist : [];
         setTestAllowlistInput(allowlist.join(", "));
         setForwardToNumber(config?.forward_to_number ?? "");
+        setCoverageHours({
+          start: typeof config.opening_hour === "string" && config.opening_hour ? config.opening_hour.slice(0, 5) : "08:00",
+          end: typeof config.closing_hour === "string" && config.closing_hour ? config.closing_hour.slice(0, 5) : "18:00",
+        });
+        setTimeZone(typeof config.timezone === "string" && config.timezone ? config.timezone : "America/New_York");
       } catch (err) {
         if (!isActive) {
           return;
@@ -88,6 +97,14 @@ function PlumberSettingsPage() {
     if (status === 429) return "Too many attempts. Try again in a minute.";
     if (status >= 500) return "Something went wrong. Try again.";
     if (status >= 400 && status < 500) return "Couldn't save activation settings. Please check your inputs.";
+    return "Something went wrong. Try again.";
+  };
+
+  const getGenericHoursError = (status: number): string => {
+    if (status === 403) return "You don't have permission to update these settings.";
+    if (status === 429) return "Too many attempts. Try again in a minute.";
+    if (status >= 500) return "Something went wrong. Try again.";
+    if (status >= 400 && status < 500) return "Couldn't save coverage hours. Please check your inputs.";
     return "Something went wrong. Try again.";
   };
 
@@ -157,6 +174,51 @@ function PlumberSettingsPage() {
     order_webhook_url: config.order_webhook_url ?? null,
   });
 
+  const handleSaveCoverageHours = async () => {
+    if (!agentConfig) {
+      setHoursMessage("Phone agent configuration not available yet.");
+      return;
+    }
+    setHoursMessage(null);
+    if (!coverageHours.start || !coverageHours.end) {
+      setHoursMessage("Set both opening and closing hours.");
+      return;
+    }
+    if (!timeZone.trim()) {
+      setHoursMessage("Select a timezone.");
+      return;
+    }
+    setHoursSaving(true);
+    try {
+      const existingVertical =
+        typeof agentConfig.vertical_config_json === "object" && agentConfig.vertical_config_json
+          ? agentConfig.vertical_config_json
+          : {};
+      const base = buildAgentPayload(agentConfig, existingVertical);
+      const payload = {
+        ...base,
+        opening_hour: coverageHours.start,
+        closing_hour: coverageHours.end,
+        timezone: timeZone.trim(),
+      };
+      const saved = await api.put<PhoneAgentConfig>("/phone/agent", payload);
+      setAgentConfig(saved);
+      setCoverageHours({
+        start: typeof saved.opening_hour === "string" && saved.opening_hour ? saved.opening_hour.slice(0, 5) : coverageHours.start,
+        end: typeof saved.closing_hour === "string" && saved.closing_hour ? saved.closing_hour.slice(0, 5) : coverageHours.end,
+      });
+      setTimeZone(typeof saved.timezone === "string" && saved.timezone ? saved.timezone : timeZone);
+      setHoursMessage("Coverage hours saved.");
+      setTimeout(() => setHoursMessage(null), 3000);
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? getGenericHoursError(err.status) : "Something went wrong. Try again.";
+      setHoursMessage(message);
+    } finally {
+      setHoursSaving(false);
+    }
+  };
+
   const handleSaveSms = async () => {
     if (!agentConfig) {
       setSmsMessage("Phone agent configuration not available yet.");
@@ -194,49 +256,24 @@ function PlumberSettingsPage() {
     }
   };
 
+  const timezoneOptions = (() => {
+    const seen = new Set<string>();
+    const options: string[] = [];
+    if (timeZone && !seen.has(timeZone)) {
+      seen.add(timeZone);
+      options.push(timeZone);
+    }
+    COMMON_TIMEZONES.forEach((tz) => {
+      if (!seen.has(tz)) {
+        seen.add(tz);
+        options.push(tz);
+      }
+    });
+    return options;
+  })();
+
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">Intake script</h2>
-          <p className="text-sm text-muted">Toggle what the AI asks on every call.</p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          {[
-            {
-              id: "collectAddress",
-              label: "Collect address",
-              description: "Confirm service address up front.",
-            },
-            {
-              id: "askUrgency",
-              label: "Ask urgency",
-              description: "Flag emergency situations immediately.",
-            },
-            {
-              id: "requestPhotos",
-              label: "Request photos",
-              description: "Send MMS link after the call.",
-            },
-          ].map((item) => (
-            <label key={item.id} className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-text">{item.label}</span>
-                <input
-                  type="checkbox"
-                  checked={intakeToggles[item.id as keyof typeof intakeToggles]}
-                  onChange={(event) =>
-                    setIntakeToggles((prev) => ({ ...prev, [item.id]: event.target.checked }))
-                  }
-                  className="h-4 w-4 rounded border-border bg-surface"
-                />
-              </div>
-              <p className="text-xs text-muted">{item.description}</p>
-            </label>
-          ))}
-        </div>
-      </section>
-
       <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-text">Phone agent activation</h2>
@@ -299,26 +336,12 @@ function PlumberSettingsPage() {
 
       <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-text">Emergency keywords</h2>
-          <p className="text-sm text-muted">AI escalates when any of these phrases are detected.</p>
-        </div>
-        <textarea
-          rows={3}
-          value={keywords}
-          onChange={(event) => setKeywords(event.target.value)}
-          placeholder="flooding, burst pipe, gas smell"
-        />
-        <button type="button" className="secondary w-full">
-          Save keywords
-        </button>
-      </section>
-
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
           <h2 className="text-lg font-semibold text-text">Coverage hours</h2>
-          <p className="text-sm text-muted">Define when the AI receptionist answers live.</p>
+          <p className="text-sm text-muted">
+            Used to label after-hours calls and drive your after-hours dashboard.
+          </p>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           <div>
             <label htmlFor="coverageStart">Opening time</label>
             <input
@@ -326,6 +349,7 @@ function PlumberSettingsPage() {
               type="time"
               value={coverageHours.start}
               onChange={(event) => setCoverageHours((prev) => ({ ...prev, start: event.target.value }))}
+              disabled={hoursSaving}
             />
           </div>
           <div>
@@ -335,38 +359,28 @@ function PlumberSettingsPage() {
               type="time"
               value={coverageHours.end}
               onChange={(event) => setCoverageHours((prev) => ({ ...prev, end: event.target.value }))}
+              disabled={hoursSaving}
             />
           </div>
-        </div>
-        <button type="button" className="secondary w-full">
-          Update hours
-        </button>
-      </section>
-
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">Escalation preferences</h2>
-          <p className="text-sm text-muted">Choose how your team receives emergency alerts.</p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label htmlFor="escalationMethod">Alert method</label>
+            <label htmlFor="coverageTimezone">Timezone</label>
             <select
-              id="escalationMethod"
-              value={escalationMethod}
-              onChange={(event) => setEscalationMethod(event.target.value)}
+              id="coverageTimezone"
+              value={timeZone}
+              onChange={(event) => setTimeZone(event.target.value)}
+              disabled={hoursSaving}
             >
-              <option value="sms">SMS to on-call tech</option>
-              <option value="call">Phone call to dispatcher</option>
-              <option value="email">Email summary</option>
+              {timezoneOptions.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
             </select>
           </div>
-          <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">
-            Route emergency calls instantly to your on-call line and send a full summary with the caller&apos;s address.
-          </div>
         </div>
-        <button type="button" className="secondary w-full">
-          Save escalation settings
+        {hoursMessage ? <p className="text-xs text-muted">{hoursMessage}</p> : null}
+        <button type="button" className="secondary w-full" onClick={() => void handleSaveCoverageHours()} disabled={hoursSaving}>
+          {hoursSaving ? "Saving..." : "Save coverage hours"}
         </button>
       </section>
 
