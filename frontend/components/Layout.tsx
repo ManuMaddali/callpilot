@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { useAuth } from "../hooks/useAuth";
 import { useGoogleStatus } from "../hooks/useGoogleStatus";
@@ -12,9 +12,32 @@ type NavLink = {
 
 export function Layout({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, logout, user } = useAuth();
+  const { isAuthenticated, isLoading, logout, user, business } = useAuth();
   const googleStatus = useGoogleStatus();
   const isAdmin = user?.role === "admin";
+  const isPlumberAccount = business?.category === "plumber";
+
+  useEffect(() => {
+    if (!isAuthenticated || isLoading || !isPlumberAccount) {
+      return;
+    }
+
+    // Plumber accounts use /plumbers/* routes + the public investor pages.
+    const path = router.pathname;
+    const isAllowed =
+      path === "/" ||
+      path.startsWith("/plumbers") ||
+      path === "/technology" ||
+      path === "/privacy" ||
+      path === "/terms";
+
+    if (isAllowed) {
+      return;
+    }
+
+    const destination = business?.onboarding_complete ? "/plumbers/app/overview" : "/plumbers/setup";
+    void router.replace(destination);
+  }, [business?.onboarding_complete, isAuthenticated, isLoading, isPlumberAccount, router]);
 
   const authedLinks: NavLink[] = [
     { href: "/dashboard", label: "Dashboard" },
@@ -35,7 +58,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { href: "/signup", label: "Sign up" },
   ];
 
-  const activeLinks = isAuthenticated ? authedLinks : publicLinks;
+  const activeLinks = isAuthenticated && !isPlumberAccount ? authedLinks : publicLinks;
 
   const isRouteActive = (href: string) =>
     router.pathname === href || router.pathname.startsWith(`${href}/`);
