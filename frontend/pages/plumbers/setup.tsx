@@ -18,6 +18,8 @@ export default function PlumberSetupPage() {
   const [formValues, setFormValues] = useState({
     businessName: "",
     businessPhone: "",
+    ownerSmsPhone: "",
+    twilioPhoneNumber: "",
     serviceZip: "",
     afterHours: true,
     preferredContact: "sms" as PreferredContact,
@@ -38,6 +40,8 @@ export default function PlumberSetupPage() {
     setFormValues({
       businessName: draft.businessName,
       businessPhone: draft.businessPhone,
+      ownerSmsPhone: draft.ownerSmsPhone || draft.businessPhone || "",
+      twilioPhoneNumber: draft.twilioPhoneNumber || "",
       serviceZip: draft.serviceZip,
       afterHours: draft.afterHours,
       preferredContact: draft.preferredContact,
@@ -102,7 +106,7 @@ export default function PlumberSetupPage() {
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <label htmlFor="businessPhone">Business phone</label>
+              <label htmlFor="businessPhone">Main business line</label>
               <input
                 id="businessPhone"
                 type="tel"
@@ -111,6 +115,9 @@ export default function PlumberSetupPage() {
                 onChange={(event) => handleChange("businessPhone", event.target.value)}
                 required
               />
+              <p className="mt-1 text-xs text-muted">
+                This is the number customers already know (website, trucks). You will forward it to your AI line.
+              </p>
             </div>
             <div>
               <label htmlFor="serviceZip">Primary service zip</label>
@@ -122,6 +129,33 @@ export default function PlumberSetupPage() {
                 onChange={(event) => handleChange("serviceZip", event.target.value)}
                 required
               />
+            </div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="ownerSmsPhone">Owner / on-call SMS number</label>
+              <input
+                id="ownerSmsPhone"
+                type="tel"
+                placeholder="(555) 222-3333"
+                value={formValues.ownerSmsPhone}
+                onChange={(event) => handleChange("ownerSmsPhone", event.target.value)}
+                required
+              />
+              <p className="mt-1 text-xs text-muted">We text call summaries and missed-call alerts to this number.</p>
+            </div>
+            <div>
+              <label htmlFor="twilioPhoneNumber">Twilio AI phone number (optional)</label>
+              <input
+                id="twilioPhoneNumber"
+                type="tel"
+                placeholder="+15551234567"
+                value={formValues.twilioPhoneNumber}
+                onChange={(event) => handleChange("twilioPhoneNumber", event.target.value)}
+              />
+              <p className="mt-1 text-xs text-muted">
+                If you already have a Twilio number provisioned, paste it here (E.164). You can add it later in Settings.
+              </p>
             </div>
           </div>
           <div className="grid gap-4 md:grid-cols-2">

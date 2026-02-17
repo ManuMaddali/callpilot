@@ -89,6 +89,8 @@ const setupSteps = [
 ];
 
 const features = [
+  "500 call minutes included per month",
+  "Overage: $0.35 per additional minute",
   "24/7 AI phone receptionist",
   "Emergency call routing and dispatch",
   "Complete intake capture (name, phone, address, issue, urgency)",
@@ -773,7 +775,7 @@ function Pricing() {
             One plan. Everything included.
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            No per-minute charges. No hidden fees. Built for fast dispatch handoff and cleaner intake.
+            Includes 500 call minutes/month, then $0.35/min overage. Built for fast dispatch handoff and cleaner intake.
           </p>
         </div>
 

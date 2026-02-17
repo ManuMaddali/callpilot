@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 
 const features = [
+  "500 call minutes included per month",
+  "Overage: $0.35 per additional minute",
   "24/7 AI phone receptionist",
   "Emergency call routing and dispatch",
   "Complete intake capture (name, phone, address, issue, urgency)",
@@ -24,7 +26,7 @@ export default function Pricing() {
             One plan. Everything included.
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            No per-minute charges. No hidden fees. Pays for itself with 1-2 booked jobs.
+            Includes 500 call minutes/month, then $0.35/min overage. Pays for itself with 1-2 booked jobs.
           </p>
         </div>
 
@@ -45,7 +47,7 @@ export default function Pricing() {
 
             <div className="mb-8 flex items-end justify-center gap-1">
               <span className="font-display text-5xl font-bold text-foreground">
-                $349
+                $159
               </span>
               <span className="mb-1 text-lg text-muted-foreground">/month</span>
             </div>

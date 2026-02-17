@@ -372,6 +372,9 @@ class PhoneAgentConfigBase(BaseModel):
     language: str = "en"
     vertical_type: str = "restaurant"
     vertical_config_json: Optional[Dict[str, Any]] = None
+    # Twilio number that receives inbound calls for this business (E.164).
+    # This is used to map `To` -> Business when Twilio hits `/phone/twilio/inbound`.
+    twilio_phone_number: Optional[str] = None
     voice_style: Optional[str] = "friendly"
     greeting: Optional[str] = None
     closing: Optional[str] = None
@@ -421,6 +424,10 @@ class PhoneAgentActivationUpdate(BaseModel):
 class PlumberOnboardingRequest(BaseModel):
     business_name: str
     business_phone: str
+    # Mobile number where the owner/on-call tech receives SMS call summaries (E.164 preferred).
+    owner_sms_phone: Optional[str] = None
+    # Twilio number assigned to this plumber for inbound calls (E.164). Optional during setup.
+    twilio_phone_number: Optional[str] = None
     service_zip: str
     after_hours: bool
     preferred_contact: str

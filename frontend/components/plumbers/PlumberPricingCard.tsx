@@ -11,6 +11,8 @@ type PlumberPricingCardProps = {
 };
 
 const defaultFeatures = [
+  "500 call minutes included / month",
+  "Overage: $0.35 per additional minute",
   "24/7 AI receptionist for plumbing calls",
   "After-hours booking + emergency routing",
   "Call summaries + transcripts to your inbox",
@@ -20,9 +22,9 @@ const defaultFeatures = [
 
 export default function PlumberPricingCard({
   title = "Plumber Pro",
-  price = "$349",
+  price = "$159",
   period = "per month",
-  description = "Everything you need to capture calls, book jobs, and follow up instantly.",
+  description = "Dispatch-focused call intake with included minutes and simple overage pricing.",
   features = defaultFeatures,
   ctaLabel = "Start plumber setup",
   ctaHref = "/plumbers/setup",

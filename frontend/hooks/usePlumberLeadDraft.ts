@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 export type PlumberLeadDraft = {
   businessName: string;
+  // Main customer-facing phone number (what's on the website / trucks).
   businessPhone: string;
+  // Where the owner/on-call tech wants SMS call summaries.
+  ownerSmsPhone: string;
+  // Optional: Twilio number assigned to this business for inbound call routing.
+  twilioPhoneNumber?: string;
   serviceZip: string;
   afterHours: boolean;
   preferredContact: "sms" | "email";

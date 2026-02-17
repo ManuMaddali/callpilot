@@ -42,6 +42,8 @@ function PlumberActivatePage() {
         await api.put("/plumbers/onboarding", {
           business_name: draft.businessName,
           business_phone: draft.businessPhone,
+          owner_sms_phone: draft.ownerSmsPhone,
+          twilio_phone_number: draft.twilioPhoneNumber || null,
           service_zip: draft.serviceZip,
           after_hours: draft.afterHours,
           preferred_contact: draft.preferredContact,

@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException, status
 from openai import OpenAI
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +40,7 @@ from app.services.prompt_safety import (
     sanitize_field,
     sanitize_untrusted_text,
 )
+from app.services.twilio_phone import normalize_phone_number
 
 
 def _get_openai_client() -> OpenAI:
@@ -85,12 +87,36 @@ def upsert_phone_agent_config(
     if allowlist_value is None:
         allowlist_value = []
 
+    # Twilio inbound number mapping (optional).
+    twilio_number: str | None = None
+    if "twilio_phone_number" in getattr(payload, "model_fields_set", set()):
+        raw_twilio = (payload.twilio_phone_number or "").strip()
+        if raw_twilio:
+            twilio_number = normalize_phone_number(raw_twilio)
+            if not twilio_number:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="twilio_phone_number must be a valid phone number (E.164 preferred, e.g. +15551234567).",
+                )
+            # Enforce one-to-one: a Twilio number can only map to a single business config.
+            stmt = select(PhoneAgentConfig).where(PhoneAgentConfig.twilio_phone_number == twilio_number)
+            existing = db.scalar(stmt)
+            if existing is not None and existing.business_id != business.id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="That Twilio number is already assigned to another business.",
+                )
+        else:
+            # Explicitly clearing the value.
+            twilio_number = None
+
     if config is None:
         config = PhoneAgentConfig(
             business_id=business.id,
             language=payload.language,
             vertical_type=resolved_vertical,
             vertical_config_json=payload.vertical_config_json,
+            twilio_phone_number=twilio_number,
             voice_style=payload.voice_style,
             greeting=payload.greeting,
             closing=payload.closing,
@@ -124,6 +150,8 @@ def upsert_phone_agent_config(
         config.timezone = timezone_value
         config.order_notification_email = payload.order_notification_email
         config.order_webhook_url = payload.order_webhook_url
+        if "twilio_phone_number" in getattr(payload, "model_fields_set", set()):
+            config.twilio_phone_number = twilio_number
         config.activation_status = activation_status
         config.test_allowlist_json = allowlist_value
         config.forward_to_number = payload.forward_to_number if payload.forward_to_number is not None else config.forward_to_number

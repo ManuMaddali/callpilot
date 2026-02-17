@@ -140,7 +140,8 @@ def _load_sms_config(agent_config: PhoneAgentConfig) -> Dict[str, Any]:
         "mode": mode,
         "include_link": include_link,
         "throttle_minutes": throttle_minutes,
-        "owner_phone": vertical_config.get("owner_phone"),
+        # Prefer the nested SMS config; keep legacy top-level key as fallback.
+        "owner_phone": sms_config.get("owner_phone") or vertical_config.get("owner_phone"),
     }
 
 
@@ -177,7 +178,8 @@ def _send_plumber_owner_sms(call_id: uuid.UUID) -> None:
         if mode == "important_only" and not (call.status == "missed" or urgency == "emergency"):
             return
 
-        owner_phone = business.phone or sms_config.get("owner_phone")
+        # Prefer the explicit SMS destination. If unset, fall back to the business phone.
+        owner_phone = sms_config.get("owner_phone") or business.phone
         if not owner_phone:
             return
 

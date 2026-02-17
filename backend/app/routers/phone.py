@@ -386,6 +386,7 @@ def _serialize_config(config: PhoneAgentConfig) -> PhoneAgentConfigOut:
             "language": config.language,
             "vertical_type": config.vertical_type,
             "vertical_config_json": config.vertical_config_json,
+            "twilio_phone_number": config.twilio_phone_number,
             "voice_style": config.voice_style,
             "greeting": config.greeting,
             "closing": config.closing,

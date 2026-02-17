@@ -12,6 +12,7 @@ export type PhoneAgentConfig = {
   language: string;
   vertical_type?: string | null;
   vertical_config_json?: Record<string, unknown> | null;
+  twilio_phone_number?: string | null;
   voice_style?: string | null;
   greeting?: string | null;
   closing?: string | null;

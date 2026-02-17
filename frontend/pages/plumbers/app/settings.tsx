@@ -18,6 +18,10 @@ const COMMON_TIMEZONES = [
 function PlumberSettingsPage() {
   const api = useApi();
   const [agentConfig, setAgentConfig] = useState<PhoneAgentConfig | null>(null);
+  const [twilioNumberInput, setTwilioNumberInput] = useState("");
+  const [ownerSmsNumberInput, setOwnerSmsNumberInput] = useState("");
+  const [routingSaving, setRoutingSaving] = useState(false);
+  const [routingMessage, setRoutingMessage] = useState<string | null>(null);
   const [coverageHours, setCoverageHours] = useState({ start: "08:00", end: "18:00" });
   const [timeZone, setTimeZone] = useState("America/New_York");
   const [hoursSaving, setHoursSaving] = useState(false);
@@ -55,6 +59,8 @@ function PlumberSettingsPage() {
           mode: smsConfig.mode === "important_only" ? "important_only" : "all",
           includeLink: smsConfig.include_link !== false,
         });
+        setOwnerSmsNumberInput(typeof smsConfig.owner_phone === "string" ? smsConfig.owner_phone : "");
+        setTwilioNumberInput(typeof config.twilio_phone_number === "string" ? config.twilio_phone_number : "");
         const status =
           config.activation_status === "active" || config.activation_status === "test"
             ? config.activation_status
@@ -161,6 +167,8 @@ function PlumberSettingsPage() {
     language: config.language ?? "en",
     vertical_type: config.vertical_type ?? "plumber",
     vertical_config_json: verticalConfig,
+    // Keep undefined so JSON.stringify omits the field unless we intentionally set it.
+    twilio_phone_number: config.twilio_phone_number ?? undefined,
     voice_style: config.voice_style ?? "friendly",
     greeting: config.greeting ?? null,
     closing: config.closing ?? null,
@@ -173,6 +181,71 @@ function PlumberSettingsPage() {
     order_notification_email: config.order_notification_email ?? null,
     order_webhook_url: config.order_webhook_url ?? null,
   });
+
+  const handleSaveRouting = async () => {
+    if (!agentConfig) {
+      setRoutingMessage("Phone agent configuration not available yet.");
+      return;
+    }
+    setRoutingMessage(null);
+
+    const normalizedTwilio = twilioNumberInput ? normalizePhone(twilioNumberInput) : "";
+    if (normalizedTwilio && !isValidE164(normalizedTwilio)) {
+      setRoutingMessage("Twilio AI phone number must be E.164 (e.g. +15551234567).");
+      return;
+    }
+    const normalizedOwnerSms = ownerSmsNumberInput ? normalizePhone(ownerSmsNumberInput) : "";
+    if (normalizedOwnerSms && !isValidE164(normalizedOwnerSms)) {
+      setRoutingMessage("Owner SMS number must be E.164 (e.g. +15551234567).");
+      return;
+    }
+    if (smsSettings.enabled && !normalizedOwnerSms) {
+      setRoutingMessage("Add an owner SMS number (or disable SMS summaries).");
+      return;
+    }
+
+    setRoutingSaving(true);
+    try {
+      const existingVertical =
+        typeof agentConfig.vertical_config_json === "object" && agentConfig.vertical_config_json
+          ? agentConfig.vertical_config_json
+          : {};
+      const existingSmsRaw = existingVertical
+        ? (existingVertical["sms"] as Record<string, unknown> | null)
+        : null;
+      const existingSms =
+        existingSmsRaw && typeof existingSmsRaw === "object" ? existingSmsRaw : {};
+
+      const updatedSms = {
+        ...existingSms,
+        owner_phone: normalizedOwnerSms || null,
+      };
+
+      const payload = {
+        ...buildAgentPayload(agentConfig, { ...existingVertical, sms: updatedSms }),
+        twilio_phone_number: normalizedTwilio || null,
+      };
+
+      const saved = await api.put<PhoneAgentConfig>("/phone/agent", payload);
+      setAgentConfig(saved);
+      setTwilioNumberInput(saved.twilio_phone_number ?? "");
+      const savedVertical =
+        typeof saved.vertical_config_json === "object" && saved.vertical_config_json
+          ? saved.vertical_config_json
+          : {};
+      const savedSmsRaw = savedVertical ? (savedVertical["sms"] as Record<string, unknown> | null) : null;
+      const savedSms = savedSmsRaw && typeof savedSmsRaw === "object" ? savedSmsRaw : {};
+      setOwnerSmsNumberInput(typeof savedSms.owner_phone === "string" ? (savedSms.owner_phone as string) : "");
+
+      setRoutingMessage("Saved.");
+      setTimeout(() => setRoutingMessage(null), 3000);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Failed to save routing settings.";
+      setRoutingMessage(message);
+    } finally {
+      setRoutingSaving(false);
+    }
+  };
 
   const handleSaveCoverageHours = async () => {
     if (!agentConfig) {
@@ -274,6 +347,52 @@ function PlumberSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-text">Phone number routing</h2>
+          <p className="text-sm text-muted">
+            Map your Twilio AI number to this account and choose where call summaries get texted.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="twilioAiNumber">Twilio AI phone number</label>
+            <input
+              id="twilioAiNumber"
+              type="text"
+              value={twilioNumberInput}
+              onChange={(event) => setTwilioNumberInput(event.target.value)}
+              placeholder="+15551234567"
+              disabled={routingSaving}
+            />
+            <p className="mt-1 text-xs text-muted">
+              This must match the Twilio number that points its webhook to your backend.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="ownerSmsNumber">Owner / on-call SMS number</label>
+            <input
+              id="ownerSmsNumber"
+              type="text"
+              value={ownerSmsNumberInput}
+              onChange={(event) => setOwnerSmsNumberInput(event.target.value)}
+              placeholder="+15551234567"
+              disabled={routingSaving}
+            />
+            <p className="mt-1 text-xs text-muted">We send call summaries + missed-call alerts here.</p>
+          </div>
+        </div>
+        {routingMessage ? <p className="text-xs text-muted">{routingMessage}</p> : null}
+        <button
+          type="button"
+          className="secondary w-full"
+          onClick={() => void handleSaveRouting()}
+          disabled={routingSaving}
+        >
+          {routingSaving ? "Saving..." : "Save routing settings"}
+        </button>
+      </section>
+
       <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-text">Phone agent activation</h2>
