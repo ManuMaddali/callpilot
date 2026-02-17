@@ -177,6 +177,9 @@ def require_social_feature(
 def require_phone_feature(
     current_business: Annotated[Business, Depends(get_current_business)],
 ) -> None:
+    # Plumber workflow is phone-first; don't gate it behind subscription flags.
+    if (current_business.category or "").lower() == "plumber":
+        return
     _ensure_feature_enabled(
         current_business,
         feature_attr="has_phone",
