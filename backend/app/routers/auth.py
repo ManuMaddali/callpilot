@@ -180,6 +180,12 @@ async def accept_invite(
         )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVITE_ERROR_MESSAGE)
 
+    # Plumber invites should always mark the business as plumber so downstream
+    # feature gates (like phone) behave as expected.
+    if (business.category or "").strip().lower() != "plumber":
+        business.category = "plumber"
+        db.add(business)
+
     user = db.execute(select(User).where(User.email == invite.email.lower())).scalar_one_or_none()
     membership = None
     if user is not None:
