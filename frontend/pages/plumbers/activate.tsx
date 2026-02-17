@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 
 import MarketingLayout from "../../components/plumbers/MarketingLayout";
 import { withProtectedPage } from "../../components/ProtectedRoute";
+import { useAuth } from "../../hooks/useAuth";
 import { useApi } from "../../hooks/useApi";
 import { usePlumberLeadDraft } from "../../hooks/usePlumberLeadDraft";
 
 function PlumberActivatePage() {
   const router = useRouter();
   const api = useApi();
+  const { business } = useAuth();
   const { draft, loading, clearDraft } = usePlumberLeadDraft();
   const [isProvisioning, setIsProvisioning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -17,6 +19,12 @@ function PlumberActivatePage() {
 
   useEffect(() => {
     if (loading) {
+      return;
+    }
+    // If the business is already onboarded, skip this funnel page entirely.
+    if (business?.category === "plumber" && business?.onboarding_complete) {
+      clearDraft();
+      void router.replace("/plumbers/app/overview");
       return;
     }
     if (!draft && !hasStartedProvisioning.current) {
@@ -62,7 +70,7 @@ function PlumberActivatePage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [api, clearDraft, draft, loading, router]);
+  }, [api, business?.category, business?.onboarding_complete, clearDraft, draft, loading, router]);
 
   return (
     <MarketingLayout showHeader={false}>

@@ -11,8 +11,9 @@ type PreferredContact = "sms" | "email";
 
 export default function PlumberSetupPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, business } = useAuth();
   const { draft, saveDraft } = usePlumberLeadDraft();
+  const isAlreadyOnboarded = Boolean(business?.category === "plumber" && business?.onboarding_complete);
 
   const [formValues, setFormValues] = useState({
     businessName: "",
@@ -23,6 +24,12 @@ export default function PlumberSetupPage() {
     coverageStart: "08:00",
     coverageEnd: "18:00",
   });
+
+  useEffect(() => {
+    if (isAlreadyOnboarded) {
+      void router.replace("/plumbers/app/overview");
+    }
+  }, [isAlreadyOnboarded, router]);
 
   useEffect(() => {
     if (!draft) {
@@ -45,6 +52,10 @@ export default function PlumberSetupPage() {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isAlreadyOnboarded) {
+      void router.push("/plumbers/app/overview");
+      return;
+    }
     saveDraft(formValues);
     if (isAuthenticated) {
       void router.push("/plumbers/activate");
