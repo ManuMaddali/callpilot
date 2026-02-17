@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
-import { Phone } from "lucide-react";
+import { Moon, Phone, Sun } from "lucide-react";
 
 import { useAuth } from "../../hooks/useAuth";
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 
 type NavLink = {
   href: string;
@@ -21,11 +22,13 @@ const plumberNav: NavLink[] = [
 export default function PlumberLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { isAuthenticated, isLoading, logout, user } = useAuth();
+  const { theme, toggleTheme } = usePlumberTheme();
 
   const isRouteActive = (href: string) => router.pathname === href || router.pathname.startsWith(`${href}/`);
   const activeSection = plumberNav.find((link) => isRouteActive(link.href))?.label ?? "Plumber Workspace";
   const userInitial = (user?.name?.charAt(0) ?? user?.email?.charAt(0) ?? "?").toUpperCase();
   const emphasizedLabels = new Set(["Calls"]);
+  const isOverview = router.pathname === "/plumbers/app/overview";
 
   const handleLogout = () => {
     logout();
@@ -43,9 +46,11 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
             <span className="text-lg font-semibold text-text">Plumber AI</span>
           </Link>
           <p className="text-sm text-muted">Workspace</p>
-          <Link href="/plumbers" className="text-xs font-semibold text-accent-strong">
-            Back to home →
-          </Link>
+          {!isOverview ? (
+            <Link href="/plumbers/app/overview" className="text-xs font-semibold text-accent-strong">
+              Back to overview →
+            </Link>
+          ) : null}
         </div>
         <nav className="app-nav">
           {plumberNav.map((link) => {
@@ -72,6 +77,15 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
             <h1 className="text-2xl font-semibold text-text">{activeSection}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="secondary"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
             {isAuthenticated ? (
               <div className="flex items-center gap-2">
                 <button type="button" className="app-avatar" aria-label={user?.email ?? "Account"}>
