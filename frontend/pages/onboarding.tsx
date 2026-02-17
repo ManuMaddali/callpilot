@@ -442,6 +442,14 @@ function OnboardingPage() {
   const { refresh, business } = useAuth();
   const { status, loading: statusLoading, refresh: refreshStatus } = useOnboardingStatus();
   const googleStatus = useGoogleStatus();
+  const isPlumber = business?.category === "plumber";
+
+  useEffect(() => {
+    // Plumber accounts use the plumber-specific setup flow.
+    if (isPlumber) {
+      void router.replace("/plumbers/setup");
+    }
+  }, [isPlumber, router]);
   const defaultVertical = useMemo(
     () => deriveVerticalFromCategory(business?.category) ?? DEFAULT_FORM.vertical_type,
     [business?.category],
@@ -474,9 +482,10 @@ function OnboardingPage() {
 
   useEffect(() => {
     if (!statusLoading && status?.onboarding_complete) {
-      void router.replace("/dashboard");
+      // Plumber accounts should never land on the legacy SMB dashboard.
+      void router.replace(isPlumber ? "/plumbers/app/overview" : "/dashboard");
     }
-  }, [router, status, statusLoading]);
+  }, [isPlumber, router, status, statusLoading]);
 
   useEffect(() => {
     if (typeof window === "undefined") {

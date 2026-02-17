@@ -13,6 +13,14 @@ function DashboardPage() {
   const google = useGoogleStatus();
   const { business } = useAuth();
 
+  // Plumber accounts should never land on the legacy SMB dashboard.
+  if (business?.category === "plumber") {
+    // If onboarding isn't finished, send them to the plumber setup funnel.
+    const destination = business.onboarding_complete ? "/plumbers/app/overview" : "/plumbers/setup";
+    void router.replace(destination);
+    return <p className="muted">Redirecting to your plumber workspace…</p>;
+  }
+
   if (loading) {
     return <p className="muted">Loading your workspace…</p>;
   }
