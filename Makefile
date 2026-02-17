@@ -1,7 +1,7 @@
 PROJECT_ROOT := $(shell pwd)
 BACKEND_DIR := $(PROJECT_ROOT)/backend
 
-.PHONY: dev build start stop migrate lint format typecheck test seed-stripe create-admin
+.PHONY: dev build start stop migrate lint format typecheck test seed-stripe create-admin smoke-plumber
 
 dev:
 	cd $(BACKEND_DIR) && .venv/bin/python -m uvicorn app.main:app --reload
@@ -37,3 +37,5 @@ seed-stripe:
 create-admin:
 	cd $(BACKEND_DIR) && python -m scripts.create_admin_user --email admin@example.com
 
+smoke-plumber:
+	cd $(PROJECT_ROOT) && ./backend/scripts/plumber_staging_smoke_check.sh

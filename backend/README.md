@@ -153,10 +153,12 @@ Alembic shares settings with the app via `app.config`. `ALEMBIC_DATABASE_URL` ov
 | `python -m scripts.sync_plans_with_stripe` | Pull metadata (price, currency, product IDs) from Stripe |
 | `python -m scripts.check_stripe_plan_consistency` | Compare DB vs live Stripe configuration |
 | `python -m scripts.migrate_business_data --export backup.json` | Export or import business summaries |
+| `./scripts/plumber_staging_smoke_check.sh` | Authenticated staging/prod plumber API smoke checks |
 
 ## Deployment Docs
 
-- `../docs/deployment.md` – Docker, Render, and Fly.io instructions
+- `../docs/deployment.md` – Docker, Railway + Vercel deployment instructions
+- `../docs/staging-production-rollout.md` – staging-to-prod checklist and rollback
 - `../docs/api/public-openapi.md` – Publishing OpenAPI + Postman collections
 
 Replace payload values as needed.

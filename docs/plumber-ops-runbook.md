@@ -56,3 +56,40 @@ https://<frontend>/invite/accept?token=<RAW_TOKEN>&next=/plumbers/setup
 
 ### Verify alerting
 - Check Sentry for messages: `Plumber AI alert: ws_auth_failed`, `twilio_inbound_error`, `twilio_status_error`, `plumber_kill_switch_enabled`
+
+## Staging and production rollout quick commands
+
+### Staging
+
+1) Deploy backend on Railway with env from `backend/env.staging.example`
+
+2) Run migrations:
+
+```
+alembic upgrade head
+```
+
+3) Deploy frontend on Vercel with env from `frontend/env.staging.example`
+
+4) Run API smoke checks:
+
+```
+API_BASE_URL="https://api-staging.<your-domain>" \
+EMAIL="owner@example.com" \
+PASSWORD="your-password" \
+./backend/scripts/plumber_staging_smoke_check.sh
+```
+
+5) Run Twilio staging subaccount validation:
+- Inbound call with `paused` mode (no stream)
+- Inbound call with `active` mode (stream + WS auth)
+- Farewell behavior and contextual Q&A checks
+
+### Production promotion
+
+1) Freeze/tag release that passed staging.
+2) Deploy backend with `backend/env.production.example` shape.
+3) Run `alembic upgrade head`.
+4) Deploy frontend with `frontend/env.production.example` shape.
+5) Switch Twilio production subaccount webhooks to production backend.
+6) Re-run the same smoke checks against production.

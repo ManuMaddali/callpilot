@@ -16,6 +16,10 @@ Environment variables:
 - `NEXT_PUBLIC_API_BASE_URL` – defaults to the FastAPI gateway (`http://localhost:8000/api/v1`)
 - `NEXT_PUBLIC_PRICE_*` – Stripe price IDs shown inside the pricing table
 
+Additional templates:
+- `env.staging.example` – staging deploy defaults
+- `env.production.example` – production deploy defaults
+
 ## Available scripts
 
 | Command       | Description                                   |
