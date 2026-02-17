@@ -30,6 +30,7 @@ from app.routers import (
     uploads,
     users,
 )
+from app.routers import owner_admin
 
 
 def create_app() -> FastAPI:
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     api_router.include_router(phone_analytics.router)
     api_router.include_router(phone_orders.router)
     api_router.include_router(admin.router)
+    api_router.include_router(owner_admin.router)
 
     app.include_router(api_router)
     app.include_router(phone_twilio.router, prefix="/api")

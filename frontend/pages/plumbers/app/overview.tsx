@@ -6,11 +6,13 @@ import PlumberLayout from "../../../components/plumbers/PlumberLayout";
 import PlumberSetupChecklist from "../../../components/plumbers/PlumberSetupChecklist";
 import { useOnboardingStatus } from "../../../hooks/useOnboardingStatus";
 import { usePlumberCallsList } from "../../../hooks/usePlumberCalls";
+import { usePhoneUsage } from "../../../hooks/usePhoneUsage";
 
 function PlumberOverviewPage() {
   const router = useRouter();
   const { status } = useOnboardingStatus({ enabled: true });
   const { calls: recentCalls, loading, error } = usePlumberCallsList({ limit: 50 });
+  const { usage } = usePhoneUsage({ enabled: true });
 
   const totalCalls = recentCalls.length;
   const completedCalls = recentCalls.filter((call) => call.status === "completed").length;
@@ -136,7 +138,27 @@ function PlumberOverviewPage() {
   );
 
   const metricsGrid = (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 md:grid-cols-4">
+      <div className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-text">Call minutes (this month)</p>
+          <p className="text-3xl font-semibold text-text">{usage ? Math.round(usage.used_minutes) : "—"}</p>
+          <p className="text-xs text-muted">
+            {usage ? `${usage.included_minutes} included · $${usage.projected_overage_cost.toFixed(2)} projected overage` : "Loading usage…"}
+          </p>
+        </div>
+        <div className="h-2 w-full rounded-full bg-border/60 overflow-hidden">
+          <div
+            className="h-2 bg-accent"
+            style={{
+              width: `${Math.max(0, Math.min(100, usage?.percent_included_used ?? 0))}%`,
+            }}
+          />
+        </div>
+        <p className="text-xs text-muted">
+          {usage ? `${Math.max(0, Math.min(100, usage.percent_included_used)).toFixed(0)}% of included minutes used` : "—"}
+        </p>
+      </div>
       <div className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
         <div className="space-y-1">
           <p className="text-sm font-semibold text-text">Total calls</p>
@@ -170,6 +192,28 @@ function PlumberOverviewPage() {
     </div>
   );
 
+  const usageWarning = (() => {
+    const percent = usage?.percent_included_used ?? 0;
+    if (!usage) return null;
+    if (percent >= 100) {
+      return {
+        tone: "border-warning/40 bg-warning/10 text-warning",
+        message: `You’ve used your included minutes for this month. Overage is now $0.35/min (projected: $${usage.projected_overage_cost.toFixed(
+          2
+        )}).`,
+      };
+    }
+    if (percent >= 80) {
+      return {
+        tone: "border-warning/40 bg-warning/10 text-warning",
+        message: `Heads up: you’re at ${percent.toFixed(0)}% of included minutes used (${Math.round(
+          usage.used_minutes
+        )}/${usage.included_minutes}).`,
+      };
+    }
+    return null;
+  })();
+
   return (
     <div className="space-y-8">
       <div className="rounded-3xl border border-border bg-surface-alt p-4 shadow-soft-lg flex flex-wrap items-center justify-between gap-3">
@@ -178,6 +222,10 @@ function PlumberOverviewPage() {
           <p className="text-xs text-muted">{rangeLabel}</p>
         </div>
       </div>
+
+      {usageWarning ? (
+        <div className={`rounded-2xl border p-4 text-sm ${usageWarning.tone}`}>{usageWarning.message}</div>
+      ) : null}
 
       {error ? (
         <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">

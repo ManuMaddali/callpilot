@@ -6,12 +6,15 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_business, get_current_user
 from app.models import PhoneAgentConfig, PhoneCall, PhoneOrder, PhoneOrderItem
+from app.schemas.phone_usage import PhoneUsageResponse
+from app.services.phone_usage import build_usage_snapshot
 from app.schemas import (
     PhoneAgentConfigCreate,
     PhoneAgentConfigOut,
@@ -188,6 +191,38 @@ def update_phone_agent_hours(
     db.commit()
     db.refresh(config)
     return _serialize_config(config)
+
+
+@router.get("/usage", response_model=PhoneUsageResponse)
+def get_phone_usage(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> PhoneUsageResponse:
+    _ = current_user
+
+    snapshot = build_usage_snapshot(used_seconds=0)
+    stmt = (
+        select(func.coalesce(func.sum(PhoneCall.duration_seconds), 0))
+        .where(
+            PhoneCall.business_id == current_business.id,
+            PhoneCall.direction == "inbound",
+            PhoneCall.started_at >= snapshot.period_start,
+            PhoneCall.started_at < snapshot.period_end,
+        )
+    )
+    used_seconds = int(db.scalar(stmt) or 0)
+    snapshot = build_usage_snapshot(used_seconds=used_seconds)
+    return PhoneUsageResponse(
+        period_start=snapshot.period_start,
+        period_end=snapshot.period_end,
+        included_minutes=snapshot.included_minutes,
+        used_minutes=snapshot.used_minutes,
+        remaining_included_minutes=snapshot.remaining_included_minutes,
+        overage_minutes=snapshot.overage_minutes,
+        projected_overage_cost=snapshot.projected_overage_cost,
+        percent_included_used=snapshot.percent_included_used,
+    )
 
 
 @router.get("/knowledge", response_model=List[PhoneKnowledgeEntryOut])

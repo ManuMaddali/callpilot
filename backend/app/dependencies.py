@@ -103,6 +103,14 @@ def require_admin_user(current_user: Annotated[User, Depends(get_current_user)])
     return current_user
 
 
+def require_platform_owner_email(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    """Lock down owner-only ops dashboards to a single email."""
+    allowed = "manumaddali1999@gmail.com"
+    if (current_user.email or "").strip().lower() != allowed:
+        raise forbidden("Admin privileges required.")
+    return current_user
+
+
 def require_business_role(
     allowed_roles: set[str],
 ) -> Callable[[Annotated[User, Depends(get_current_user)], Annotated[Business, Depends(get_current_business)], Session], Membership]:
@@ -220,6 +228,7 @@ __all__ = (
     "get_current_user",
     "get_current_business",
     "require_admin_user",
+    "require_platform_owner_email",
     "require_business_role",
     "require_reviews_feature",
     "require_social_feature",
