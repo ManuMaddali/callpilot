@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { getApiBaseUrl } from "../lib/apiBase";
 
 function getAuthToken(): string | null {
   if (typeof window === "undefined") {
@@ -38,7 +38,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const apiBase = getApiBaseUrl();
+  const response = await fetch(`${apiBase}${path}`, {
     ...init,
     headers,
   });
