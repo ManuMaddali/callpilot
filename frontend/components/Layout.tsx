@@ -10,12 +10,15 @@ type NavLink = {
   label: string;
 };
 
+const OWNER_EMAIL = "manumaddali1999@gmail.com";
+
 export function Layout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { isAuthenticated, isLoading, logout, user, business } = useAuth();
   const googleStatus = useGoogleStatus();
   const isAdmin = user?.role === "admin";
   const isPlumberAccount = business?.category === "plumber";
+  const isPlatformOwner = (user?.email || "").toLowerCase() === OWNER_EMAIL;
 
   useEffect(() => {
     if (!isAuthenticated || isLoading || !isPlumberAccount) {
@@ -27,6 +30,7 @@ export function Layout({ children }: { children: ReactNode }) {
     const isAllowed =
       path === "/" ||
       path.startsWith("/plumbers") ||
+      (isPlatformOwner && path.startsWith("/owner")) ||
       path === "/technology" ||
       path === "/privacy" ||
       path === "/terms";
@@ -37,7 +41,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
     const destination = business?.onboarding_complete ? "/plumbers/app/overview" : "/plumbers/setup";
     void router.replace(destination);
-  }, [business?.onboarding_complete, isAuthenticated, isLoading, isPlumberAccount, router]);
+  }, [business?.onboarding_complete, isAuthenticated, isLoading, isPlatformOwner, isPlumberAccount, router]);
 
   const authedLinks: NavLink[] = [
     { href: "/dashboard", label: "Dashboard" },

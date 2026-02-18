@@ -11,6 +11,8 @@ type NavLink = {
   label: string;
 };
 
+const OWNER_EMAIL = "manumaddali1999@gmail.com";
+
 const plumberNav: NavLink[] = [
   { href: "/plumbers/app/overview", label: "Overview" },
   { href: "/plumbers/app/calls", label: "Calls" },
@@ -25,7 +27,11 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = usePlumberTheme();
 
   const isRouteActive = (href: string) => router.pathname === href || router.pathname.startsWith(`${href}/`);
-  const activeSection = plumberNav.find((link) => isRouteActive(link.href))?.label ?? "Plumber Workspace";
+  const isOwner = (user?.email || "").toLowerCase() === OWNER_EMAIL;
+  const navLinks: NavLink[] = isOwner
+    ? [...plumberNav, { href: "/owner/plumbers", label: "Owner" }]
+    : plumberNav;
+  const activeSection = navLinks.find((link) => isRouteActive(link.href))?.label ?? "Plumber Workspace";
   const userInitial = (user?.name?.charAt(0) ?? user?.email?.charAt(0) ?? "?").toUpperCase();
   const emphasizedLabels = new Set(["Calls"]);
   const isOverview = router.pathname === "/plumbers/app/overview";
@@ -53,7 +59,7 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
           ) : null}
         </div>
         <nav className="app-nav">
-          {plumberNav.map((link) => {
+          {navLinks.map((link) => {
             const isActive = isRouteActive(link.href);
             const isEmphasized = emphasizedLabels.has(link.label);
             return (
