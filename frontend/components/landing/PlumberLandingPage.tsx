@@ -453,7 +453,7 @@ function Hero() {
                 <p className="mt-1 text-xs text-muted-foreground">{activeOwnerSms.subtitle}</p>
 
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <div className="inline-flex rounded-full border border-border bg-secondary/50 p-1 shadow-soft">
+                  <div className="inline-flex rounded-full border border-border bg-card/70 p-1 shadow-soft backdrop-blur">
                     {ownerSmsExamples.map((example) => {
                       const isActive = example.id === ownerSmsExampleId;
                       return (
@@ -463,8 +463,8 @@ function Hero() {
                           onClick={() => setOwnerSmsExampleId(example.id)}
                           className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                             isActive
-                              ? "bg-primary text-primary-foreground shadow-soft"
-                              : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+                              ? "bg-primary text-primary-foreground shadow-soft ring-1 ring-primary/30"
+                              : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                           }`}
                         >
                           {example.label}
@@ -634,10 +634,10 @@ function CallDemo() {
                       <div
                         className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                           isActive
-                            ? "border-primary/30 bg-primary text-primary-foreground shadow-soft"
+                            ? "border-primary/30 bg-primary text-primary-foreground shadow-soft ring-1 ring-primary/25"
                             : isDone
                               ? "border-primary/20 bg-primary/15 text-primary"
-                              : "border-border bg-secondary/60 text-muted-foreground"
+                              : "border-border bg-card/60 text-muted-foreground"
                         }`}
                       >
                         {isDone && <CheckCircle2 className="h-3 w-3" />}
