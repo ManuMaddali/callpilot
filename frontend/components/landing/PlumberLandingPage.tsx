@@ -389,7 +389,7 @@ function Hero() {
 
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
               Plumber AI answers 24/7, qualifies the job, flags emergencies, and sends a dispatch-ready handoff in
-              seconds — no dashboard required.
+              seconds — with a clean dashboard when you need it.
             </p>
 
             <TrustRow
@@ -1016,7 +1016,7 @@ function Footer() {
           </Link>
         </nav>
 
-        <p className="text-sm text-muted-foreground">{new Date().getFullYear()} Plumber AI</p>
+        <p className="text-sm text-muted-foreground">© {new Date().getFullYear()} Plumber AI</p>
       </div>
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-4 border-t border-border px-4 py-4 sm:px-6 lg:px-8">
         <Link href="/technology" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
