@@ -7,8 +7,7 @@ import { PipelineDiagram } from "../components/marketing/PipelineDiagram";
 import { TrustRow } from "../components/marketing/TrustRow";
 import { usePlumberTheme } from "../hooks/usePlumberTheme";
 
-const DEMO_HREF =
-  "mailto:manumaddali1999@gmail.com?subject=Plumber%20AI%20Demo&body=Hey%20Manu%2C%20I'd%20like%20to%20book%20a%20live%20demo%20of%20Plumber%20AI.%0A%0ABusiness%20name%3A%0ACity%3A%0ABest%20phone%20number%3A%0A";
+const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
 const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
 
 export default function TechnologyPage() {

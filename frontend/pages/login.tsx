@@ -139,7 +139,7 @@ export default function LoginPage() {
         </div>
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <PrimaryCTA
-            href="mailto:manumaddali1999@gmail.com?subject=Plumber%20AI%20Demo%20Request&body=Hey%20Manu%2C%20I'd%20like%20to%20book%20a%20demo%20or%20request%20early%20access.%0A%0ABusiness%20name%3A%0ACity%3A%0ABest%20phone%20number%3A%0A"
+            href="https://calendly.com/manumaddali1999/30min"
             className="w-full sm:w-auto"
           >
             Book a demo
