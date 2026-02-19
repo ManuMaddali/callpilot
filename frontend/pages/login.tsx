@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import type { ReactElement } from "react";
 
 import AuthOnboardingLayout from "../components/plumbers/AuthOnboardingLayout";
+import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { useAuth } from "../hooks/useAuth";
 
 export default function LoginPage() {
@@ -59,7 +60,8 @@ export default function LoginPage() {
       const response = await login(email, password);
       void router.replace(resolveNextRoute(response.business.category, response.business.onboarding_complete));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to login.");
+      // Keep errors short and non-scary.
+      setError("Unable to sign in. Check your email and password.");
     } finally {
       setSubmitting(false);
     }
@@ -70,17 +72,23 @@ export default function LoginPage() {
       title="Log in to your workspace"
       subtitle="Use the account created through your invite link."
     >
-      <div className="mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-soft">
+      {inviteMessage && !isAuthenticated ? (
+        <div className="mx-auto mb-4 w-full max-w-md rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground shadow-soft">
+          <span className="font-semibold text-foreground">Invite required.</span> Check your email for an invite link.
+        </div>
+      ) : null}
+
+      <div className="mx-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-soft-lg">
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <label htmlFor="email">Username</label>
+            <label htmlFor="email">Email</label>
             <input
               id="email"
               type="text"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="Username"
-              className="mb-0 rounded-xl border border-border bg-white px-4 py-3 text-base text-foreground placeholder:text-muted-foreground shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+              placeholder="you@company.com"
+              className="mb-0 bg-surface"
               required
             />
           </div>
@@ -92,7 +100,7 @@ export default function LoginPage() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
-              className="mb-0 rounded-xl border border-border bg-white px-4 py-3 text-base text-foreground placeholder:text-muted-foreground shadow-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+              className="mb-0 bg-surface"
               required
             />
           </div>
@@ -100,14 +108,17 @@ export default function LoginPage() {
           <button type="submit" disabled={submitting} className="w-full">
             {submitting ? "Signing in…" : "Log in"}
           </button>
+          <p className="text-center text-xs text-muted-foreground">
+            Secure sign-in. Invite links are single-use.
+          </p>
         </form>
 
-        <div className="mt-4 space-y-2 text-center">
+        <div className="mt-4 space-y-3 text-center">
           {isAuthenticated ? <p className="text-sm text-muted-foreground">Redirecting…</p> : null}
           {!isAuthenticated && (
             <p className="text-xs text-muted-foreground">
               {isPlumberFunnel ? (
-                <>Invite-only access. Use the invite link we sent you.</>
+                <>Invite-only early access. Use the invite link we sent you.</>
               ) : (
                 <>
                   Don&apos;t have an account?{" "}
@@ -118,9 +129,24 @@ export default function LoginPage() {
               )}
             </p>
           )}
-          {inviteMessage && !isAuthenticated && (
-            <p className="text-sm text-muted-foreground">Invite required. Check your email for an invite link.</p>
-          )}
+        </div>
+      </div>
+
+      <div className="mx-auto mt-4 w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-soft-lg">
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-foreground">No invite?</p>
+          <p className="text-sm text-muted-foreground">We’re onboarding a few plumbing teams at a time.</p>
+        </div>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <PrimaryCTA
+            href="mailto:manumaddali1999@gmail.com?subject=Plumber%20AI%20Demo%20Request&body=Hey%20Manu%2C%20I'd%20like%20to%20book%20a%20demo%20or%20request%20early%20access.%0A%0ABusiness%20name%3A%0ACity%3A%0ABest%20phone%20number%3A%0A"
+            className="w-full sm:w-auto"
+          >
+            Book a demo
+          </PrimaryCTA>
+          <SecondaryCTA href="/technology" className="w-full sm:w-auto">
+            See the tech
+          </SecondaryCTA>
         </div>
       </div>
     </AuthOnboardingLayout>

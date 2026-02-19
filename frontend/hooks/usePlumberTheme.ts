@@ -16,14 +16,15 @@ function applyThemeToDocument(theme: PlumberTheme) {
 }
 
 export function usePlumberTheme() {
-  const [theme, setTheme] = useState<PlumberTheme>("light");
+  // Dark is the primary aesthetic for Plumber AI marketing + auth.
+  const [theme, setTheme] = useState<PlumberTheme>("dark");
 
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
     }
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    const initial = stored === "dark" ? "dark" : "light";
+    const initial = stored === "light" ? "light" : "dark";
     setTheme(initial);
     applyThemeToDocument(initial);
   }, []);

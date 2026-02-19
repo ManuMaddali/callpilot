@@ -19,6 +19,7 @@ import {
   PhoneIncoming,
   PhoneOff,
   Settings,
+  Shield,
   Sun,
   User,
   Wrench,
@@ -26,6 +27,8 @@ import {
   Zap,
 } from "lucide-react";
 
+import { PrimaryCTA, SecondaryCTA } from "../marketing/CTA";
+import { TrustRow } from "../marketing/TrustRow";
 import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 
 type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "qa" | "complete";
@@ -36,6 +39,11 @@ const navLinks = [
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
 ];
+
+const DEMO_HREF =
+  "mailto:manumaddali1999@gmail.com?subject=Plumber%20AI%20Demo&body=Hey%20Manu%2C%20I'd%20like%20to%20book%20a%20live%20demo%20of%20Plumber%20AI.%0A%0ABusiness%20name%3A%0ACity%3A%0ABest%20phone%20number%3A%0A";
+
+const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
 
 const problems = [
   {
@@ -70,21 +78,21 @@ const setupSteps = [
     number: "01",
     title: "Connect your number",
     description:
-      "Forward your business line or get a new local number. We handle porting with no downtime.",
+      "Forward calls in minutes.",
   },
   {
     icon: Settings,
     number: "02",
-    title: "Configure your rules",
+    title: "Configure guardrails",
     description:
-      "Set your service area, hours, emergency routing, and intake questions. Takes about 15 minutes.",
+      "Hours, test mode, allowlist.",
   },
   {
     icon: Zap,
     number: "03",
     title: "Go live",
     description:
-      "Your AI receptionist starts answering calls immediately. Get summaries, transcripts, and SMS handoff details in real time.",
+      "Every call gets captured and summarized.",
   },
 ];
 
@@ -224,7 +232,7 @@ function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 lg:px-8">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
             <Phone className="h-4 w-4 text-primary-foreground" />
@@ -232,7 +240,7 @@ function Navbar() {
           <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
         </Link>
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-7 md:flex">
           {navLinks.map((link) => (
             link.href.startsWith("/") ? (
               <Link
@@ -264,12 +272,12 @@ function Navbar() {
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             {theme === "dark" ? "Light" : "Dark"}
           </button>
-          <Link
-            href="/login?next=/plumbers/activate"
-            className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-          >
+          <PrimaryCTA href={DEMO_HREF} className="px-5 py-2.5 text-sm">
+            Book a live demo
+          </PrimaryCTA>
+          <SecondaryCTA href={INVITE_HREF} className="px-5 py-2.5 text-sm">
             I have an invite
-          </Link>
+          </SecondaryCTA>
         </div>
 
         <button
@@ -283,7 +291,7 @@ function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-border bg-background px-5 pb-6 pt-4 md:hidden">
+        <div className="border-t border-border bg-background px-4 pb-6 pt-4 sm:px-6 md:hidden">
           <nav className="flex flex-col gap-4">
             {navLinks.map((link) => (
               link.href.startsWith("/") ? (
@@ -320,12 +328,12 @@ function Navbar() {
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {theme === "dark" ? "Light" : "Dark"}
             </button>
-            <Link
-              href="/login?next=/plumbers/activate"
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
-            >
+            <PrimaryCTA href={DEMO_HREF} className="w-full px-5 py-3">
+              Book a live demo
+            </PrimaryCTA>
+            <SecondaryCTA href={INVITE_HREF} className="w-full px-5 py-3">
               I have an invite
-            </Link>
+            </SecondaryCTA>
           </div>
         </div>
       )}
@@ -335,98 +343,87 @@ function Navbar() {
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden pb-16 pt-12 md:pb-24 md:pt-20">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section className="relative overflow-hidden py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col items-start gap-12 lg:flex-row lg:items-center lg:gap-16">
           <div className="flex-1 space-y-8">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-sm font-medium text-muted-foreground shadow-sm">
               <span className="h-2 w-2 animate-pulse-soft rounded-full bg-primary" />
-              Built for plumbing businesses
+              Early access for plumbing teams
             </div>
 
             <h1 className="text-balance text-4xl font-bold leading-tight tracking-tight text-foreground md:text-5xl lg:text-6xl">
               Every missed call is a job lost. <span className="text-primary">Stop losing them.</span>
             </h1>
 
-            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Your AI phone receptionist answers every plumbing call 24/7, captures complete
-              job details, and sends SMS handoff details to your team and caller.
+            <p className="max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+              Plumber AI answers 24/7, qualifies the job, flags emergencies, and sends a dispatch-ready handoff in
+              seconds — no dashboard required.
             </p>
 
+            <TrustRow
+              items={[
+                { label: "< 5s dispatch handoff", icon: <Clock className="h-3.5 w-3.5 text-primary" /> },
+                { label: "Barge-in + low latency realtime", icon: <Zap className="h-3.5 w-3.5 text-primary" /> },
+                { label: "Kill switch + activation controls", icon: <Shield className="h-3.5 w-3.5 text-primary" /> },
+              ]}
+            />
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link
-                href="/login?next=/plumbers/activate"
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-7 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-              >
-                I have an invite
+              <PrimaryCTA href={DEMO_HREF} className="px-7 py-3.5 text-base">
+                Book a live demo
                 <ArrowRight className="h-4 w-4" />
-              </Link>
-              <ComingSoonButton label="Book a live demo" />
+              </PrimaryCTA>
+              <SecondaryCTA href={INVITE_HREF} className="px-7 py-3.5 text-base">
+                I have an invite
+              </SecondaryCTA>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Invite-only onboarding
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                Live in under 1 hour
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-primary" />
-                SMS handoff included
-              </span>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Invite-only beta. We onboard a few teams at a time.
+            </p>
           </div>
 
           <div className="w-full max-w-md lg:max-w-sm xl:max-w-md">
-            <div className="space-y-5 rounded-2xl border border-border bg-card p-6 shadow-lg">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Example workflow
-                </h3>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
-                  Demo
-                </span>
+            <div className="space-y-4">
+              <div className="rounded-3xl border border-border bg-card p-6 shadow-soft-lg">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-foreground">Incoming call → Extracted fields</h3>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                    <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" />
+                    Live preview
+                  </span>
+                </div>
+                <div className="mt-4 space-y-3 rounded-2xl border border-border bg-background p-4">
+                  {[
+                    { label: "Caller", value: "John S." },
+                    { label: "Issue", value: "Burst pipe under sink" },
+                    { label: "Address", value: "123 Peachtree St, Atlanta" },
+                    { label: "Urgency", value: "Emergency" },
+                    { label: "Callback", value: "+1 (555) 000-2222" },
+                    { label: "Next step", value: "Dispatch on-call tech" },
+                  ].map((row) => (
+                    <div key={row.label} className="flex items-start justify-between gap-3">
+                      <span className="text-xs font-semibold text-muted-foreground">{row.label}</span>
+                      <span className="text-sm font-semibold text-foreground text-right">{row.value}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <MetricCard
-                  icon={<PhoneIncoming className="h-4 w-4 text-primary" />}
-                  label="Status"
-                  value="24/7"
-                  helper="always-on coverage"
-                />
-                <MetricCard
-                  icon={<Clock className="h-4 w-4 text-primary" />}
-                  label="Response"
-                  value="< 5s"
-                  helper="target answer latency"
-                />
-                <MetricCard
-                  icon={<CalendarCheck className="h-4 w-4 text-primary" />}
-                  label="Output"
-                  value="SMS"
-                  helper="caller + plumber handoff"
-                />
-                <MetricCard
-                  icon={<ArrowRight className="h-4 w-4 text-primary" />}
-                  label="Intake fields"
-                  value="5"
-                  helper="name, phone, issue, address, urgency"
-                />
-              </div>
-
-              <div className="space-y-3 rounded-xl border border-border bg-background p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Sample timeline
-                </p>
-                <ActivityRow color="bg-primary" text="Caller issue captured" time="Step 1" />
-                <ActivityRow color="bg-emerald-500" text="Urgency assessed and summarized" time="Step 2" />
-                <ActivityRow color="bg-amber-500" text="SMS sent to plumber and caller" time="Step 3" />
-                <p className="text-xs text-muted-foreground">Illustrative demo flow (pre-launch sample)</p>
+              <div className="rounded-3xl border border-border bg-card p-6 shadow-soft-lg">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-foreground">Owner SMS (handoff preview)</h3>
+                  <span className="inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">
+                    SMS handoff (staging soon)
+                  </span>
+                </div>
+                <div className="mt-4 rounded-2xl border border-border bg-background p-4">
+                  <p className="text-sm text-foreground">
+                    <span className="font-semibold">🚨 Emergency:</span> Burst pipe under sink. 123 Peachtree St. Caller:
+                    John S, +1 (555) 000-2222. Dispatch now.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -471,15 +468,15 @@ function ActivityRow({ color, text, time }: { color: string; text: string; time:
 
 function ProblemCards() {
   return (
-    <section className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">The problem</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             Your phone is your biggest revenue leak
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            Plumbing businesses lose thousands every month to unanswered calls and incomplete intake.
+            Plumbers lose thousands/month to unanswered calls + incomplete intake.
           </p>
         </div>
 
@@ -556,15 +553,15 @@ function CallDemo() {
   const showSmsPreview = currentPhaseIndex >= qaStepIndex;
 
   return (
-    <section id="how-it-works" className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section id="how-it-works" className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">See it in action</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Watch the AI handle a real plumbing call
+            Simulate an inbound call
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            From first ring to dispatched technician in under 90 seconds.
+            Watch the agent qualify the job and produce a dispatch-ready handoff.
           </p>
         </div>
 
@@ -606,7 +603,7 @@ function CallDemo() {
                     className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
                   >
                     <PhoneIncoming className="h-4 w-4" />
-                    Simulate incoming call
+                    Simulate an inbound call
                   </button>
                 </div>
               )}
@@ -731,8 +728,8 @@ function CallDemo() {
 
 function SetupSteps() {
   return (
-    <section className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">How it works</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
@@ -767,15 +764,15 @@ function SetupSteps() {
 
 function Pricing() {
   return (
-    <section id="pricing" className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section id="pricing" className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">Pricing</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             One plan. Everything included.
           </h2>
           <p className="text-lg leading-relaxed text-muted-foreground">
-            Includes 500 call minutes/month, then $0.35/min overage. Built for fast dispatch handoff and cleaner intake.
+            One recovered job pays for the month.
           </p>
         </div>
 
@@ -797,8 +794,19 @@ function Pricing() {
               <span className="mb-1 text-lg text-muted-foreground">/month</span>
             </div>
 
+            <div className="mb-6 rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground">
+              Includes <span className="font-semibold text-foreground">500 call minutes/month</span>, then{" "}
+              <span className="font-semibold text-foreground">$0.35/min</span> overage.
+            </div>
+
             <ul className="mb-8 space-y-3">
-              {features.map((feature) => (
+              {[
+                "24/7 call answering",
+                "Emergency detection",
+                "Structured intake + summary",
+                "Call review workspace",
+                "Activation controls (paused/test/active)",
+              ].map((feature) => (
                 <li key={feature} className="flex items-start gap-3">
                   <div className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
                     <Check className="h-3 w-3 text-primary" strokeWidth={3} />
@@ -808,15 +816,20 @@ function Pricing() {
               ))}
             </ul>
 
-            <Link
-              href="/login?next=/plumbers/activate"
-              className="flex w-full items-center justify-center rounded-lg bg-primary py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-            >
-              I have an invite
-            </Link>
+            <div className="flex flex-col gap-3">
+              <PrimaryCTA href={DEMO_HREF} className="w-full py-3.5 text-base">
+                Book a live demo
+              </PrimaryCTA>
+              <SecondaryCTA href={INVITE_HREF} className="w-full py-3.5 text-base">
+                I have an invite
+              </SecondaryCTA>
+            </div>
 
             <p className="mt-4 text-center text-xs text-muted-foreground">
               No credit card required. Cancel anytime.
+            </p>
+            <p className="mt-1 text-center text-xs text-muted-foreground">
+              SMS handoff &amp; analytics rolling out next.
             </p>
             <p className="mt-1 text-center text-xs font-medium text-primary">
               Early partner pricing available for first 20 plumbing businesses.
@@ -832,8 +845,8 @@ function FAQ() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
-    <section id="faq" className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
+    <section id="faq" className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
           <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
@@ -880,9 +893,9 @@ function FAQ() {
 
 function FinalCTA() {
   return (
-    <section className="py-16 md:py-24">
-      <div className="mx-auto max-w-6xl px-5 lg:px-8">
-        <div className="rounded-2xl border border-primary/20 bg-primary/5 px-8 py-14 text-center md:px-16 md:py-20">
+    <section className="py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="rounded-3xl border border-primary/20 bg-primary/5 px-6 py-12 text-center shadow-soft-lg sm:px-10 md:px-16 md:py-16">
           <h2 className="mx-auto max-w-2xl text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
             Stop losing jobs to missed calls. Go live today.
           </h2>
@@ -890,14 +903,13 @@ function FinalCTA() {
             Join plumbing teams that never miss a call. Setup takes under an hour.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link
-              href="/login?next=/plumbers/activate"
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3.5 text-base font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-            >
-              I have an invite
+            <PrimaryCTA href={DEMO_HREF} className="w-full sm:w-auto px-8 py-3.5 text-base">
+              Book a live demo
               <ArrowRight className="h-4 w-4" />
-            </Link>
-            <ComingSoonButton label="Book a live demo" />
+            </PrimaryCTA>
+            <SecondaryCTA href={INVITE_HREF} className="w-full sm:w-auto px-8 py-3.5 text-base">
+              I have an invite
+            </SecondaryCTA>
           </div>
         </div>
       </div>
@@ -926,7 +938,7 @@ function ComingSoonButton({ label }: { label: string }) {
 function Footer() {
   return (
     <footer className="border-t border-border bg-card">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-5 py-10 md:flex-row lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 py-10 sm:px-6 md:flex-row lg:px-8">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
             <Phone className="h-4 w-4 text-primary-foreground" />
@@ -951,20 +963,10 @@ function Footer() {
 
         <p className="text-sm text-muted-foreground">{new Date().getFullYear()} Plumber AI</p>
       </div>
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-center border-t border-border px-5 py-4 lg:px-8">
-        <p className="text-xs text-muted-foreground">
-          Built by Manu Maddali ·{" "}
-          <Link
-            href="https://x.com/MaddaliManu"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline-offset-4 hover:text-foreground hover:underline"
-          >
-            X @MaddaliManu
-          </Link>
-        </p>
-      </div>
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-4 border-t border-border px-5 py-3 lg:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-4 border-t border-border px-4 py-4 sm:px-6 lg:px-8">
+        <Link href="/technology" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+          Security & reliability
+        </Link>
         <Link href="/privacy" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
           Privacy
         </Link>
@@ -985,7 +987,7 @@ export default function PlumberLandingPage() {
       <Navbar />
       <main className="flex-1">
         <Hero />
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <hr className="border-border" />
         </div>
         <ProblemCards />
@@ -993,7 +995,7 @@ export default function PlumberLandingPage() {
           <CallDemo />
         </div>
         <SetupSteps />
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <hr className="border-border" />
         </div>
         <Pricing />
