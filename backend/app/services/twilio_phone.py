@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import re
+from urllib.parse import urlsplit
 from typing import Any, Dict, Iterable, List, Tuple
 
 from fastapi import HTTPException, Request
@@ -151,7 +152,15 @@ def _params_to_multidict(items: Iterable[Tuple[str, Any]]) -> Dict[str, List[str
 def _build_twilio_validation_url(request: Request, settings: Settings) -> str:
     base_override = (settings.TWILIO_PUBLIC_BASE_URL or "").strip()
     if base_override:
-        base = base_override.rstrip("/")
+        # Allow operators to set TWILIO_PUBLIC_BASE_URL as either:
+        # - https://host
+        # - https://host/api
+        # Without accidentally producing https://host/api/api/... in signature validation.
+        parsed = urlsplit(base_override if "://" in base_override else f"https://{base_override}")
+        if parsed.scheme and parsed.netloc:
+            base = f"{parsed.scheme}://{parsed.netloc}"
+        else:
+            base = base_override.rstrip("/")
     else:
         forwarded_proto = _first_forwarded_value(request.headers.get("x-forwarded-proto"))
         forwarded_host = _first_forwarded_value(request.headers.get("x-forwarded-host"))
@@ -170,7 +179,13 @@ def _build_twilio_validation_url(request: Request, settings: Settings) -> str:
             base = str(request.base_url).rstrip("/")
 
         if not forwarded_host and settings.BACKEND_PUBLIC_URL:
-            base = settings.BACKEND_PUBLIC_URL.rstrip("/")
+            # Same idea as TWILIO_PUBLIC_BASE_URL: ignore any path segment to avoid `/api/api/...`.
+            public = (settings.BACKEND_PUBLIC_URL or "").strip()
+            parsed = urlsplit(public if "://" in public else f"https://{public}")
+            if parsed.scheme and parsed.netloc:
+                base = f"{parsed.scheme}://{parsed.netloc}"
+            else:
+                base = public.rstrip("/")
 
     path = request.url.path
     query = request.url.query

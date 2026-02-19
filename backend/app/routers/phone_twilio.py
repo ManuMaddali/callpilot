@@ -249,8 +249,22 @@ async def _handle_twilio_inbound_full_logic(
     settings = get_settings()
     try:
         params = await validate_twilio_request(request, settings)
-    except HTTPException:
-        raise
+    except HTTPException as exc:
+        # Twilio will play a generic "application error" if we return JSON/403.
+        # Return valid TwiML so the caller gets a graceful failure instead.
+        logger.warning(
+            "Twilio inbound webhook rejected",
+            extra={
+                "endpoint": "phone_twilio_inbound",
+                "status_code": getattr(exc, "status_code", None),
+            },
+        )
+        await record_plumber_alert(
+            "twilio_inbound_rejected",
+            settings=settings,
+            tags={"endpoint": "phone_twilio_inbound"},
+        )
+        return Response(content=_twiml_message("We are unable to take your call right now."), media_type="text/xml")
     except Exception:
         await record_plumber_alert(
             "twilio_inbound_error",
