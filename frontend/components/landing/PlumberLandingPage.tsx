@@ -453,7 +453,7 @@ function Hero() {
                 <p className="mt-1 text-xs text-muted-foreground">{activeOwnerSms.subtitle}</p>
 
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <div className="inline-flex rounded-full border border-border bg-background p-1 shadow-soft">
+                  <div className="inline-flex rounded-full border border-border bg-secondary/50 p-1 shadow-soft">
                     {ownerSmsExamples.map((example) => {
                       const isActive = example.id === ownerSmsExampleId;
                       return (
@@ -462,7 +462,9 @@ function Hero() {
                           type="button"
                           onClick={() => setOwnerSmsExampleId(example.id)}
                           className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                            isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+                            isActive
+                              ? "bg-primary text-primary-foreground shadow-soft"
+                              : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
                           }`}
                         >
                           {example.label}
@@ -630,12 +632,12 @@ function CallDemo() {
                   return (
                     <div key={phase.id} className="flex items-center gap-1.5">
                       <div
-                        className={`flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                        className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                           isActive
-                            ? "bg-primary text-primary-foreground"
+                            ? "border-primary/30 bg-primary text-primary-foreground shadow-soft"
                             : isDone
-                              ? "bg-primary/10 text-primary"
-                              : "bg-secondary text-muted-foreground"
+                              ? "border-primary/20 bg-primary/15 text-primary"
+                              : "border-border bg-secondary/60 text-muted-foreground"
                         }`}
                       >
                         {isDone && <CheckCircle2 className="h-3 w-3" />}
