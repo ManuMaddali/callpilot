@@ -5,6 +5,7 @@ import { withProtectedPage } from "../../components/ProtectedRoute";
 import PlumberLayout from "../../components/plumbers/PlumberLayout";
 import { useAuth } from "../../hooks/useAuth";
 import { ApiError, useApi } from "../../hooks/useApi";
+import { getApiBaseUrl } from "../../lib/apiBase";
 
 type PlumberUsageRow = {
   business_id: number;
@@ -33,6 +34,7 @@ function OwnerPlumbersUsagePage() {
   const [items, setItems] = useState<PlumberUsageRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const apiBase = useMemo(() => getApiBaseUrl(), []);
 
   const isOwner = useMemo(() => (user?.email || "").toLowerCase() === OWNER_EMAIL, [user?.email]);
 
@@ -109,9 +111,19 @@ function OwnerPlumbersUsagePage() {
 
       {error ? (
         <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
-          {error === "Failed to fetch"
-            ? "Unable to reach the API. Double-check the frontend API env var and try again."
-            : error}
+          {error === "Failed to fetch" ? (
+            <div className="space-y-1">
+              <p>Unable to reach the API.</p>
+              <p className="text-xs opacity-90">
+                Using API base: <span className="font-mono">{apiBase}</span>
+              </p>
+              <p className="text-xs opacity-90">
+                This is usually a bad URL or a CORS block (backend must allow your Vercel domain).
+              </p>
+            </div>
+          ) : (
+            error
+          )}
         </div>
       ) : null}
 
@@ -128,6 +140,10 @@ function OwnerPlumbersUsagePage() {
 
         {loading ? (
           <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">Loading…</div>
+        ) : error && items.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">
+            Fix the API error to load the roster.
+          </div>
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">
             No plumber businesses found.
