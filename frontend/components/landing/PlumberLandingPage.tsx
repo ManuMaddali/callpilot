@@ -45,6 +45,35 @@ const DEMO_HREF =
 
 const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
 
+const ownerSmsExamples = [
+  {
+    id: "emergency",
+    label: "Emergency",
+    badge: "Owner alert preview",
+    subtitle: "Sent automatically after the call ends.",
+    lines: [
+      "🚨 EMERGENCY — Dispatch now",
+      "Issue: Burst pipe under sink",
+      "Address: 123 Peachtree St, Atlanta",
+      "Caller: John S",
+      "Callback: +1 (555) 000-2222",
+    ],
+  },
+  {
+    id: "missed",
+    label: "Missed call",
+    badge: "Owner alert preview",
+    subtitle: "Sent automatically after the call ends.",
+    lines: [
+      "📞 MISSED CALL — Call back ASAP",
+      "Issue: Drain backup",
+      "Address: Not provided",
+      "Caller: John S",
+      "Callback: +1 (555) 000-2222",
+    ],
+  },
+] as const;
+
 const problems = [
   {
     icon: PhoneOff,
@@ -342,6 +371,9 @@ function Navbar() {
 }
 
 function Hero() {
+  const [ownerSmsExampleId, setOwnerSmsExampleId] = useState<(typeof ownerSmsExamples)[number]["id"]>("emergency");
+  const activeOwnerSms = ownerSmsExamples.find((example) => example.id === ownerSmsExampleId) ?? ownerSmsExamples[0];
+
   return (
     <section className="relative overflow-hidden py-12 md:py-16">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -415,13 +447,37 @@ function Hero() {
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-foreground">Owner SMS (handoff preview)</h3>
                   <span className="inline-flex items-center rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">
-                    SMS handoff (staging soon)
+                    {activeOwnerSms.badge}
                   </span>
                 </div>
-                <div className="mt-4 rounded-2xl border border-border bg-background p-4">
-                  <p className="text-sm text-foreground">
-                    <span className="font-semibold">🚨 Emergency:</span> Burst pipe under sink. 123 Peachtree St. Caller:
-                    John S, +1 (555) 000-2222. Dispatch now.
+
+                <p className="mt-1 text-xs text-muted-foreground">{activeOwnerSms.subtitle}</p>
+
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <div className="inline-flex rounded-full border border-border bg-background p-1 shadow-soft">
+                    {ownerSmsExamples.map((example) => {
+                      const isActive = example.id === ownerSmsExampleId;
+                      return (
+                        <button
+                          key={example.id}
+                          type="button"
+                          onClick={() => setOwnerSmsExampleId(example.id)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                            isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {example.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-border bg-background p-4 shadow-inset">
+                  <p className="whitespace-pre-line text-[13px] leading-snug text-foreground">
+                    <span className="font-semibold">{activeOwnerSms.lines[0]}</span>
+                    {"\n"}
+                    {activeOwnerSms.lines.slice(1).join("\n")}
                   </p>
                 </div>
               </div>
