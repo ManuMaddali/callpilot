@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Head from "next/head";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import type { ReactElement } from "react";
@@ -6,6 +7,7 @@ import type { ReactElement } from "react";
 import AuthOnboardingLayout from "../components/plumbers/AuthOnboardingLayout";
 import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { useAuth } from "../hooks/useAuth";
+import { BRAND_NAME } from "../lib/brand";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -68,10 +70,16 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthOnboardingLayout
-      title="Log in to your workspace"
-      subtitle="Use the account created through your invite link."
-    >
+    <AuthOnboardingLayout title={`Log in to ${BRAND_NAME}`} subtitle="Use the account created through your invite link.">
+      <Head>
+        <title>{`Log in | ${BRAND_NAME}`}</title>
+        <meta name="description" content={`Secure invite-only login for ${BRAND_NAME}.`} />
+        <meta property="og:title" content={`Log in | ${BRAND_NAME}`} />
+        <meta property="og:description" content={`Secure invite-only login for ${BRAND_NAME}.`} />
+        <meta property="og:site_name" content={BRAND_NAME} />
+        <meta name="twitter:title" content={`Log in | ${BRAND_NAME}`} />
+        <meta name="twitter:description" content={`Secure invite-only login for ${BRAND_NAME}.`} />
+      </Head>
       {inviteMessage && !isAuthenticated ? (
         <div className="mx-auto mb-4 w-full max-w-md rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground shadow-soft">
           <span className="font-semibold text-foreground">Invite required.</span> Check your email for an invite link.

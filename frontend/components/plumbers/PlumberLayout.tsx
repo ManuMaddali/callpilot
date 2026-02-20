@@ -5,6 +5,7 @@ import { Moon, Phone, Sun } from "lucide-react";
 
 import { useAuth } from "../../hooks/useAuth";
 import { usePlumberTheme } from "../../hooks/usePlumberTheme";
+import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
   href: string;
@@ -49,7 +50,7 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
               <Phone className="h-4 w-4 text-primary-foreground" />
             </div>
-            <span className="text-lg font-semibold text-text">Plumber AI</span>
+            <span className="text-lg font-semibold text-text">{BRAND_NAME}</span>
           </Link>
           <p className="text-sm text-muted">Workspace</p>
           {!isOverview ? (
@@ -79,7 +80,7 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
       <div className="app-main flex flex-1 flex-col">
         <header className="app-header">
           <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">Plumber dashboard</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">{BRAND_NAME} dashboard</p>
             <h1 className="text-2xl font-semibold text-text">{activeSection}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">

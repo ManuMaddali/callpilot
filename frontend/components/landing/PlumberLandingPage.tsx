@@ -9,7 +9,6 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   Clock,
   MapPin,
@@ -27,9 +26,11 @@ import {
   Zap,
 } from "lucide-react";
 
+import Faq from "../marketing/Faq";
 import { PrimaryCTA, SecondaryCTA } from "../marketing/CTA";
 import { TrustRow } from "../marketing/TrustRow";
 import { usePlumberTheme } from "../../hooks/usePlumberTheme";
+import { BRAND_NAME, BRAND_PRODUCT, BRAND_TAGLINE } from "../../lib/brand";
 
 type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "qa" | "complete";
 
@@ -139,37 +140,37 @@ const features = [
 
 const faqs = [
   {
-    audience: "For plumbers",
+    category: "For plumbers",
     question: "Will this reliably cover after-hours, weekends, and holiday calls?",
     answer:
-      "Yes. Plumber AI answers 24/7 and follows your schedule, service area, and escalation rules. Instead of sending callers to voicemail, it captures the job details immediately and routes urgent calls to your on-call flow.",
+      `Yes. ${BRAND_NAME} answers 24/7 and follows your schedule, service area, and escalation rules. Instead of sending callers to voicemail, it captures the job details immediately and routes urgent calls to your on-call flow.`,
   },
   {
-    audience: "For dispatch teams",
+    category: "For dispatch teams",
     question: "How does emergency routing work when someone has an active leak or burst pipe?",
     answer:
       "You define what counts as emergency and who gets paged. The system flags urgency in-call, can transfer live when required, and sends a structured handoff (issue, address, callback, urgency) so your technician is not calling blind.",
   },
   {
-    audience: "For owners",
+    category: "For owners",
     question: "Do I get actionable summaries or just raw transcripts?",
     answer:
       "You get both. Every call includes transcript + extracted fields (name, number, address, issue, urgency) and a short dispatch-ready summary so your team can book or dispatch quickly without replaying the entire call.",
   },
   {
-    audience: "For operators",
+    category: "For operators",
     question: "How quickly can a plumbing business go live?",
     answer:
       "Most teams can go live in under an hour. The core steps are forwarding your number, setting service windows and guardrails, and validating your emergency behavior in test mode before flipping to live.",
   },
   {
-    audience: "For founders",
+    category: "For founders",
     question: "How do you prevent bad automation from creating operational risk?",
     answer:
       "The platform is built with production controls: staged activation (paused/test/active), authenticated ingress, and fail-closed behavior on critical paths. Teams can run approval-first workflows before enabling full autonomy.",
   },
   {
-    audience: "For founders & VCs",
+    category: "For founders & VCs",
     question: "What business outcomes should we expect if this works?",
     answer:
       "The primary outcome is call capture and faster dispatch conversion, especially after hours. Teams typically evaluate impact using missed-call recovery, emergency response speed, and time-to-dispatch from first ring to technician handoff.",
@@ -271,7 +272,7 @@ function Navbar() {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
             <Phone className="h-4 w-4 text-primary-foreground" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
+          <span className="text-xl font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
         </Link>
 
         <nav className="hidden items-center gap-7 md:flex">
@@ -390,11 +391,11 @@ function Hero() {
             </div>
 
             <h1 className="text-balance text-4xl font-bold leading-tight tracking-tight text-foreground md:text-5xl lg:text-6xl">
-              Every missed call is a job lost. <span className="text-primary">Stop losing them.</span>
+              {BRAND_TAGLINE}
             </h1>
 
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
-              Plumber AI answers 24/7, qualifies the job, flags emergencies, and sends a dispatch-ready handoff in
+              {BRAND_NAME} answers 24/7, qualifies the job, flags emergencies, and sends a dispatch-ready handoff in
               seconds — with a clean dashboard when you need it.
             </p>
 
@@ -846,7 +847,7 @@ function Pricing() {
             </span>
 
             <div className="mb-6 space-y-2 text-center">
-              <h3 className="text-2xl font-bold text-foreground">Plumber Pro</h3>
+              <h3 className="text-2xl font-bold text-foreground">{BRAND_PRODUCT}</h3>
               <p className="text-sm text-muted-foreground">
                 Everything you need to capture calls and dispatch faster.
               </p>
@@ -905,10 +906,8 @@ function Pricing() {
 }
 
 function FAQ() {
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
-
   return (
-    <section id="faq" className="py-12 md:py-16">
+    <section id="faq" className="py-14 md:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-3xl space-y-4 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
@@ -921,45 +920,7 @@ function FAQ() {
           </p>
         </div>
 
-        <div className="mx-auto max-w-4xl space-y-4">
-          {faqs.map((item, index) => {
-            const isOpen = openIndex === index;
-            return (
-              <div
-                key={item.question}
-                className={`rounded-2xl border bg-card/95 shadow-soft transition-all ${
-                  isOpen ? "border-primary/30 ring-1 ring-primary/20" : "border-border hover:border-primary/20"
-                }`}
-              >
-                <button
-                  type="button"
-                  className="flex w-full items-start justify-between gap-4 px-6 py-5 text-left md:px-7"
-                  onClick={() => setOpenIndex(isOpen ? null : index)}
-                  aria-expanded={isOpen}
-                >
-                  <div className="space-y-2">
-                    <span className="inline-flex rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {item.audience}
-                    </span>
-                    <p className="text-base font-semibold leading-snug text-foreground md:text-lg">{item.question}</p>
-                  </div>
-                  <ChevronDown
-                    className={`h-5 w-5 flex-shrink-0 text-muted-foreground transition-transform duration-200 ${
-                      isOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                <div
-                  className={`overflow-hidden transition-all duration-200 ${
-                    isOpen ? "max-h-96 pb-6" : "max-h-0"
-                  }`}
-                >
-                  <p className="px-6 text-sm leading-relaxed text-muted-foreground md:px-7 md:text-base">{item.answer}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <Faq items={faqs} />
       </div>
     </section>
   );
@@ -1017,7 +978,7 @@ function Footer() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
             <Phone className="h-4 w-4 text-primary-foreground" />
           </div>
-          <span className="text-lg font-bold tracking-tight text-foreground">Plumber AI</span>
+          <span className="text-lg font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
         </div>
 
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
@@ -1035,7 +996,7 @@ function Footer() {
           </Link>
         </nav>
 
-        <p className="text-sm text-muted-foreground">© {new Date().getFullYear()} Plumber AI</p>
+        <p className="text-sm text-muted-foreground">© {new Date().getFullYear()} {BRAND_NAME}</p>
       </div>
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-4 border-t border-border px-4 py-4 sm:px-6 lg:px-8">
         <Link href="/technology" className="text-xs text-muted-foreground hover:text-foreground hover:underline">

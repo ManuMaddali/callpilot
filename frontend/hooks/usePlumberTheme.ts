@@ -16,7 +16,7 @@ function applyThemeToDocument(theme: PlumberTheme) {
 }
 
 export function usePlumberTheme() {
-  // Dark is the primary aesthetic for Plumber AI marketing + auth.
+  // Dark is the primary aesthetic for CallPilot marketing + auth.
   const [theme, setTheme] = useState<PlumberTheme>("dark");
 
   useEffect(() => {

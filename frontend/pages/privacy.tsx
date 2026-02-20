@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
+import { BRAND_NAME, SUPPORT_EMAIL } from "../lib/brand";
 
 export default function PrivacyPage() {
   return (
@@ -9,7 +10,7 @@ export default function PrivacyPage() {
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Privacy Policy</h1>
           <p className="text-sm text-muted-foreground">Last updated: February 2026</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            This policy describes how Plumber AI collects and uses information when you use the
+            This policy describes how {BRAND_NAME} collects and uses information when you use the
             service. If you do not agree with this policy, do not use the service.
           </p>
         </div>
@@ -53,8 +54,8 @@ export default function PrivacyPage() {
           <h2 className="text-xl font-semibold">Contact</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
             For privacy requests or questions, contact{" "}
-            <a className="underline hover:text-foreground" href="mailto:founder@plumberaiagent.com">
-              founder@plumberaiagent.com
+            <a className="underline hover:text-foreground" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
             </a>
             .
           </p>

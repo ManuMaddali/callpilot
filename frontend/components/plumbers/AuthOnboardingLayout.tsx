@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Moon, Phone, Sun } from "lucide-react";
 
 import { usePlumberTheme } from "../../hooks/usePlumberTheme";
+import { BRAND_NAME } from "../../lib/brand";
 
 type AuthOnboardingLayoutProps = {
   children: ReactNode;
@@ -20,7 +21,7 @@ export default function AuthOnboardingLayout({ children, title, subtitle }: Auth
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
               <Phone className="h-4 w-4 text-primary-foreground" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
+            <span className="text-xl font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
           </Link>
           <div className="flex items-center gap-4 text-sm">
             <button

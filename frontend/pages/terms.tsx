@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
+import { BRAND_NAME, SUPPORT_EMAIL } from "../lib/brand";
 
 export default function TermsPage() {
   return (
@@ -9,7 +10,7 @@ export default function TermsPage() {
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Terms of Service</h1>
           <p className="text-sm text-muted-foreground">Last updated: February 2026</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            By using Plumber AI, you agree to these terms. If you do not agree, do not use the
+            By using {BRAND_NAME}, you agree to these terms. If you do not agree, do not use the
             service.
           </p>
         </div>
@@ -17,7 +18,7 @@ export default function TermsPage() {
         <section className="mt-8 space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 className="text-xl font-semibold">Service scope</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Plumber AI provides AI-assisted call intake and communication workflows. It is not a
+            {BRAND_NAME} provides AI-assisted call intake and communication workflows. It is not a
             licensed emergency response provider, legal advisor, or full dispatch ERP replacement.
           </p>
         </section>
@@ -42,7 +43,7 @@ export default function TermsPage() {
         <section className="mt-4 space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 className="text-xl font-semibold">Limitation of liability</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            To the fullest extent permitted by law, Plumber AI and its operators are not liable for
+            To the fullest extent permitted by law, {BRAND_NAME} and its operators are not liable for
             indirect, incidental, special, consequential, or punitive damages, including lost profits
             or business interruption.
           </p>
@@ -52,8 +53,8 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold">Contact</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
             For legal questions, contact{" "}
-            <a className="underline hover:text-foreground" href="mailto:founder@plumberaiagent.com">
-              founder@plumberaiagent.com
+            <a className="underline hover:text-foreground" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
             </a>
             .
           </p>

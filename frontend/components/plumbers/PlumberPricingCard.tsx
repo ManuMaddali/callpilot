@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BRAND_PRODUCT } from "../../lib/brand";
 
 type PlumberPricingCardProps = {
   title?: string;
@@ -21,7 +22,7 @@ const defaultFeatures = [
 ];
 
 export default function PlumberPricingCard({
-  title = "Plumber Pro",
+  title = BRAND_PRODUCT,
   price = "$159",
   period = "per month",
   description = "Dispatch-focused call intake with included minutes and simple overage pricing.",

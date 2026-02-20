@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Head from "next/head";
 import { useState, type ReactElement } from "react";
 import { Check, Menu, Moon, Shield, Sparkles, Sun, Timer, Waypoints, X, Zap } from "lucide-react";
 
@@ -6,6 +7,7 @@ import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { PipelineDiagram } from "../components/marketing/PipelineDiagram";
 import { TrustRow } from "../components/marketing/TrustRow";
 import { usePlumberTheme } from "../hooks/usePlumberTheme";
+import { BRAND_NAME } from "../lib/brand";
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
 const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
@@ -20,16 +22,27 @@ const navLinks = [
 export default function TechnologyPage() {
   const { theme, toggleTheme } = usePlumberTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const title = `${BRAND_NAME} Technology`;
+  const description = `${BRAND_NAME} system architecture for realtime, reliable call intake and dispatch handoff.`;
 
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
+      <Head>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:site_name" content={BRAND_NAME} />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+      </Head>
       <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
               <Sparkles className="h-4 w-4 text-primary-foreground" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
+            <span className="text-xl font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
           </Link>
           <nav className="hidden items-center gap-7 md:flex">
             {navLinks.map((link) => {
@@ -123,7 +136,7 @@ export default function TechnologyPage() {
           <div className="space-y-3">
             <p className="text-sm font-semibold uppercase tracking-widest text-primary">Technology</p>
             <h1 className="text-balance text-4xl font-bold tracking-tight md:text-5xl">
-              Built for dispatch reliability.
+              {BRAND_NAME} system architecture
             </h1>
             <p className="max-w-3xl text-base leading-relaxed text-muted-foreground md:text-lg">
               Realtime voice, structured extraction, and production-grade controls — so plumbers get usable handoffs,
