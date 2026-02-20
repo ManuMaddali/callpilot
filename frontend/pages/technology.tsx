@@ -1,6 +1,6 @@
 import Link from "next/link";
-import type { ReactElement } from "react";
-import { Check, Shield, Sparkles, Timer, Waypoints, Zap } from "lucide-react";
+import { useState, type ReactElement } from "react";
+import { Check, Menu, Moon, Shield, Sparkles, Sun, Timer, Waypoints, X, Zap } from "lucide-react";
 
 import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { PipelineDiagram } from "../components/marketing/PipelineDiagram";
@@ -9,9 +9,17 @@ import { usePlumberTheme } from "../hooks/usePlumberTheme";
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
 const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
+const navLinks = [
+  { href: "/", label: "Home" },
+  { href: "/#how-it-works", label: "How It Works" },
+  { href: "/#pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
+  { href: "/technology", label: "Technology" },
+];
 
 export default function TechnologyPage() {
   const { theme, toggleTheme } = usePlumberTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
@@ -23,23 +31,91 @@ export default function TechnologyPage() {
             </div>
             <span className="text-xl font-bold tracking-tight text-foreground">Plumber AI</span>
           </Link>
-          <div className="flex items-center gap-3">
+          <nav className="hidden items-center gap-7 md:flex">
+            {navLinks.map((link) => {
+              if (link.href === "/technology") {
+                return (
+                  <span key={link.href} className="text-sm font-semibold text-foreground">
+                    {link.label}
+                  </span>
+                );
+              }
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="hidden items-center gap-3 md:flex">
             <button
               type="button"
               className="secondary"
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               onClick={toggleTheme}
             >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {theme === "dark" ? "Light" : "Dark"}
             </button>
-            <PrimaryCTA href={DEMO_HREF} className="hidden sm:inline-flex">
+            <PrimaryCTA href={DEMO_HREF}>
               Book a live demo
             </PrimaryCTA>
-            <SecondaryCTA href={INVITE_HREF} className="hidden sm:inline-flex">
+            <SecondaryCTA href={INVITE_HREF}>
               I have an invite
             </SecondaryCTA>
           </div>
+
+          <button
+            type="button"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary md:hidden"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
+
+        {mobileOpen && (
+          <div className="border-t border-border bg-background px-4 pb-6 pt-4 sm:px-6 md:hidden">
+            <nav className="flex flex-col gap-4">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`text-base font-medium ${link.href === "/technology" ? "text-foreground" : "text-muted-foreground"}`}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="mt-6 flex flex-col gap-3">
+              <button
+                type="button"
+                className="secondary w-full"
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={() => {
+                  toggleTheme();
+                  setMobileOpen(false);
+                }}
+              >
+                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === "dark" ? "Light" : "Dark"}
+              </button>
+              <PrimaryCTA href={DEMO_HREF} className="w-full">
+                Book a live demo
+              </PrimaryCTA>
+              <SecondaryCTA href={INVITE_HREF} className="w-full">
+                I have an invite
+              </SecondaryCTA>
+            </div>
+          </div>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 md:py-16 lg:px-8">
@@ -65,7 +141,7 @@ export default function TechnologyPage() {
         </section>
 
         <section className="mt-12 md:mt-16">
-          <div className="mx-auto mb-8 max-w-3xl space-y-2">
+          <div className="mb-8 space-y-2">
             <h2 className="text-balance text-2xl font-bold tracking-tight md:text-3xl">Why realtime</h2>
             <p className="text-sm text-muted-foreground md:text-base">
               Dispatch calls are messy. Realtime makes the agent resilient when callers interrupt, ramble, or panic.
@@ -101,7 +177,7 @@ export default function TechnologyPage() {
         </section>
 
         <section className="mt-12 md:mt-16">
-          <div className="mx-auto mb-8 max-w-3xl space-y-2">
+          <div className="mb-8 space-y-2">
             <h2 className="text-balance text-2xl font-bold tracking-tight md:text-3xl">Pipeline</h2>
             <p className="text-sm text-muted-foreground md:text-base">
               A simple, auditable pipeline from ring → handoff.
@@ -120,8 +196,8 @@ export default function TechnologyPage() {
         </section>
 
         <section className="mt-12 md:mt-16">
-          <div className="mx-auto mb-8 max-w-3xl space-y-2">
-            <h2 className="text-balance text-2xl font-bold tracking-tight md:text-3xl">Safety &amp; controls</h2>
+          <div className="mb-8 space-y-2">
+            <h2 className="text-balance text-2xl font-bold tracking-tight md:text-3xl">Safety controls</h2>
             <p className="text-sm text-muted-foreground md:text-base">
               Guardrails designed for production: fail-closed, gated activation, and authenticated ingress.
             </p>
