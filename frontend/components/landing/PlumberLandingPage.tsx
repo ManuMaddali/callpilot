@@ -26,7 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 
-import Faq from "../marketing/Faq";
+import FaqSection from "../marketing/FaqSection";
 import { PrimaryCTA, SecondaryCTA } from "../marketing/CTA";
 import { TrustRow } from "../marketing/TrustRow";
 import { usePlumberTheme } from "../../hooks/usePlumberTheme";
@@ -140,37 +140,43 @@ const features = [
 
 const faqs = [
   {
-    category: "For plumbers",
+    id: "faq-after-hours-coverage",
+    audience: ["FOR PLUMBERS"],
     question: "Will this reliably cover after-hours, weekends, and holiday calls?",
     answer:
       `Yes. ${BRAND_NAME} answers 24/7 and follows your schedule, service area, and escalation rules. Instead of sending callers to voicemail, it captures the job details immediately and routes urgent calls to your on-call flow.`,
   },
   {
-    category: "For dispatch teams",
+    id: "faq-emergency-routing",
+    audience: ["FOR DISPATCH TEAMS"],
     question: "How does emergency routing work when someone has an active leak or burst pipe?",
     answer:
       "You define what counts as emergency and who gets paged. The system flags urgency in-call, can transfer live when required, and sends a structured handoff (issue, address, callback, urgency) so your technician is not calling blind.",
   },
   {
-    category: "For owners",
+    id: "faq-summaries-vs-transcripts",
+    audience: ["FOR OWNERS"],
     question: "Do I get actionable summaries or just raw transcripts?",
     answer:
       "You get both. Every call includes transcript + extracted fields (name, number, address, issue, urgency) and a short dispatch-ready summary so your team can book or dispatch quickly without replaying the entire call.",
   },
   {
-    category: "For operators",
+    id: "faq-go-live-time",
+    audience: ["FOR OPERATORS"],
     question: "How quickly can a plumbing business go live?",
     answer:
       "Most teams can go live in under an hour. The core steps are forwarding your number, setting service windows and guardrails, and validating your emergency behavior in test mode before flipping to live.",
   },
   {
-    category: "For founders",
+    id: "faq-automation-risk",
+    audience: ["FOR FOUNDERS"],
     question: "How do you prevent bad automation from creating operational risk?",
     answer:
       "The platform is built with production controls: staged activation (paused/test/active), authenticated ingress, and fail-closed behavior on critical paths. Teams can run approval-first workflows before enabling full autonomy.",
   },
   {
-    category: "For founders & VCs",
+    id: "faq-business-outcomes",
+    audience: ["FOR FOUNDERS", "FOR VCS"],
     question: "What business outcomes should we expect if this works?",
     answer:
       "The primary outcome is call capture and faster dispatch conversion, especially after hours. Teams typically evaluate impact using missed-call recovery, emergency response speed, and time-to-dispatch from first ring to technician handoff.",
@@ -905,27 +911,6 @@ function Pricing() {
   );
 }
 
-function FAQ() {
-  return (
-    <section id="faq" className="py-14 md:py-20">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto mb-12 max-w-3xl space-y-4 text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
-          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Common questions
-          </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
-            Answers for plumbing operators, founders evaluating rollout risk, and investors reviewing whether this can
-            become a repeatable revenue engine.
-          </p>
-        </div>
-
-        <Faq items={faqs} />
-      </div>
-    </section>
-  );
-}
-
 function FinalCTA() {
   return (
     <section className="py-12 md:py-16">
@@ -1034,7 +1019,7 @@ export default function PlumberLandingPage() {
           <hr className="border-border" />
         </div>
         <Pricing />
-        <FAQ />
+        <FaqSection items={faqs} />
         <FinalCTA />
       </main>
       <Footer />
