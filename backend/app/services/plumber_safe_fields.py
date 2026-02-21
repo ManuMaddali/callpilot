@@ -43,9 +43,32 @@ def extract_plumber_safe_fields(call: PhoneCall) -> Dict[str, Optional[Any]]:
         "urgency": None,
         "after_hours": None,
     }
+
+    # Fallback 1: hydrate from structured call columns populated by call-state merges.
+    column_address_parts = [
+        call.service_address_line1,
+        call.service_address_unit,
+        call.service_address_city,
+        call.service_address_state,
+        call.service_address_postal_code,
+    ]
+    column_address = ", ".join(str(part).strip() for part in column_address_parts if part and str(part).strip())
+    safe["service_address"] = call.service_address_freeform or (column_address or None)
+    safe["issue_summary"] = call.issue_summary or call.summary
+    safe["urgency"] = call.urgency
+
+    # Fallback 2: derive after-hours from call_state if present.
+    call_state = call.call_state if isinstance(call.call_state, dict) else {}
+    after_hours_from_state = (
+        call_state.get("after_hours")
+        or call_state.get("afterHours")
+        or call_state.get("afterhours")
+        or call_state.get("is_after_hours")
+    )
+    safe["after_hours"] = normalize_bool(after_hours_from_state)
+
     metadata = call.metadata_json
     if not isinstance(metadata, dict):
-        safe["issue_summary"] = call.summary
         return safe
 
     candidate = None
@@ -56,7 +79,6 @@ def extract_plumber_safe_fields(call: PhoneCall) -> Dict[str, Optional[Any]]:
             break
 
     if not isinstance(candidate, dict):
-        safe["issue_summary"] = call.summary
         return safe
 
     address_value = (
@@ -65,7 +87,7 @@ def extract_plumber_safe_fields(call: PhoneCall) -> Dict[str, Optional[Any]]:
         or candidate.get("location")
         or candidate.get("service_location")
     )
-    safe["service_address"] = normalize_address(address_value)
+    safe["service_address"] = normalize_address(address_value) or safe["service_address"]
 
     issue_value = (
         candidate.get("issue")
@@ -76,8 +98,6 @@ def extract_plumber_safe_fields(call: PhoneCall) -> Dict[str, Optional[Any]]:
     )
     if isinstance(issue_value, str) and issue_value.strip():
         safe["issue_summary"] = issue_value.strip()
-    else:
-        safe["issue_summary"] = call.summary
 
     urgency_value = candidate.get("urgency") or candidate.get("priority")
     if isinstance(urgency_value, str) and urgency_value.strip():
@@ -91,5 +111,5 @@ def extract_plumber_safe_fields(call: PhoneCall) -> Dict[str, Optional[Any]]:
         or candidate.get("after_hours_request")
         or candidate.get("after_hours_call")
     )
-    safe["after_hours"] = normalize_bool(after_hours_value)
+    safe["after_hours"] = normalize_bool(after_hours_value) if after_hours_value is not None else safe["after_hours"]
     return safe

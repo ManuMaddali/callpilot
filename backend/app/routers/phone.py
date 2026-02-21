@@ -514,10 +514,44 @@ def _serialize_call_with_transcript(
     transcript,
     orders,
 ) -> PhoneCallWithTranscriptOut:
+    serialized_transcript = _serialize_transcript(transcript)
+    if serialized_transcript is None and isinstance(call.metadata_json, dict):
+        metadata = call.metadata_json
+        transcript_text = metadata.get("transcript_text")
+        transcript_segments = metadata.get("transcript")
+        if isinstance(transcript_text, str) or isinstance(transcript_segments, list):
+            synthesized_segments = None
+            if isinstance(transcript_segments, list):
+                synthesized_segments = []
+                for segment in transcript_segments:
+                    if isinstance(segment, dict):
+                        role = segment.get("role")
+                        text = segment.get("text")
+                        if isinstance(role, str) or isinstance(text, str):
+                            synthesized_segments.append(
+                                {
+                                    "speaker": role if isinstance(role, str) else "agent",
+                                    "text": text if isinstance(text, str) else "",
+                                }
+                            )
+            serialized_transcript = PhoneTranscriptOut.model_validate(
+                {
+                    "id": 0,
+                    "phone_call_id": call.id,
+                    "transcript_text": transcript_text if isinstance(transcript_text, str) else None,
+                    "segments": synthesized_segments,
+                    "analysis": metadata.get("analysis") if isinstance(metadata.get("analysis"), dict) else None,
+                    "ai_summary": call.summary,
+                    "sentiment": None,
+                    "created_at": call.created_at,
+                    "updated_at": call.updated_at,
+                }
+            )
+
     call_payload = _serialize_call(call).model_dump()
     call_payload.update(
         {
-            "transcript": _serialize_transcript(transcript),
+            "transcript": serialized_transcript,
             "orders": [_serialize_order(order) for order in orders],
         }
     )

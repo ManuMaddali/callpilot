@@ -1489,6 +1489,26 @@ class PhoneRealtimeBridge:
                 finally:
                     session.close()
             cleaned_transcript = transcript_text.strip() if transcript_text else ""
+            # Fallback: if Twilio status callbacks are not configured, finalize
+            # basic call lifecycle state when the realtime bridge closes.
+            if call_uuid and items:
+                session = SessionLocal()
+                try:
+                    call = session.get(PhoneCall, call_uuid)
+                    if call and (call.status or "").lower() == "in_progress":
+                        call.status = "completed"
+                        call.ended_at = call.ended_at or datetime.now(timezone.utc)
+                        if call.duration_seconds is None and call.started_at and call.ended_at:
+                            elapsed = int((call.ended_at - call.started_at).total_seconds())
+                            call.duration_seconds = max(0, elapsed)
+                        session.add(call)
+                        session.commit()
+                except Exception:
+                    session.rollback()
+                    logger.warning("Failed to apply realtime lifecycle fallback", extra={"call_id": self.call_id})
+                finally:
+                    session.close()
+
             if (
                 call_uuid
                 and cleaned_transcript

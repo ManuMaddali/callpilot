@@ -12,7 +12,7 @@ function PlumberOverviewPage() {
   const router = useRouter();
   const { status } = useOnboardingStatus({ enabled: true });
   const { calls: recentCalls, loading, error } = usePlumberCallsList({ limit: 50 });
-  const { usage } = usePhoneUsage({ enabled: true });
+  const { usage, loading: usageLoading, error: usageError } = usePhoneUsage({ enabled: true });
 
   const totalCalls = recentCalls.length;
   const completedCalls = recentCalls.filter((call) => call.status === "completed").length;
@@ -144,7 +144,13 @@ function PlumberOverviewPage() {
           <p className="text-sm font-semibold text-text">Call minutes (this month)</p>
           <p className="text-3xl font-semibold text-text">{usage ? Math.round(usage.used_minutes) : "—"}</p>
           <p className="text-xs text-muted">
-            {usage ? `${usage.included_minutes} included · $${usage.projected_overage_cost.toFixed(2)} projected overage` : "Loading usage…"}
+            {usage
+              ? `${usage.included_minutes} included · $${usage.projected_overage_cost.toFixed(2)} projected overage`
+              : usageLoading
+                ? "Loading usage…"
+                : usageError
+                  ? "Usage unavailable."
+                  : "No usage data yet."}
           </p>
         </div>
         <div className="h-2 w-full rounded-full bg-border/60 overflow-hidden">
