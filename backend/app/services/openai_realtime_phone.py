@@ -3175,6 +3175,9 @@ class PhoneRealtimeBridge:
                             full_text,
                             turn=self._last_turn_number or self._pending_turn_number or self._turn_counter,
                         )
+                        # Mark this response as persisted so later response.done/completed
+                        # fallback handlers do not write the same line again.
+                        self._agent_transcript_written_for_response_ids.add(response_id)
                     continue
 
                 if event_type in {
@@ -3297,7 +3300,7 @@ class PhoneRealtimeBridge:
                     if not response_id:
                         continue
                     transcript = "".join(self._response_transcript_buffers.pop(response_id, [])).strip()
-                    if transcript:
+                    if transcript and response_id not in self._agent_transcript_written_for_response_ids:
                         logger.info(
                             "Model audio transcript done",
                             extra={"call_id": self.call_id, "response_id": response_id, "text": transcript[:300]},

@@ -83,7 +83,10 @@ export default function PlumberCallList({
                   <button
                     type="button"
                     className="btn-ghost text-xs"
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelect?.(call.id);
+                    }}
                   >
                     View
                   </button>
@@ -92,7 +95,7 @@ export default function PlumberCallList({
                     className="btn-ghost text-xs"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    Text lead
+                    Mark as booked
                   </button>
                 </div>
               ) : null}

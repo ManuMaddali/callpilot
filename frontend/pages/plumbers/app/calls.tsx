@@ -189,14 +189,6 @@ function PlumberCallsPage() {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="secondary">
-                Mark as booked
-              </button>
-              <button type="button" className="secondary">
-                Send SMS follow-up
-              </button>
-            </div>
           </div>
         ) : (
           <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">
