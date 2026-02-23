@@ -3826,7 +3826,7 @@ class PhoneRealtimeBridge:
         if tool_name == "capture_lead":
             return await self._handle_capture_lead(args, ctx)
         if tool_name == "end_call":
-            return await self._handle_end_call(ctx)
+            return await self._handle_end_call(args, ctx)
         return await profile.handle_tool_call(tool_name, args, ctx)
 
     @staticmethod
@@ -3889,7 +3889,7 @@ class PhoneRealtimeBridge:
         )
         return {"ok": True}
 
-    async def _handle_end_call(self, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    async def _handle_end_call(self, args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
         logger.info(
             "LEAD_FINAL call_id=%s name=%s phone=%s address=%s issue=%s appointment=%s",
             self.call_id,
@@ -3919,6 +3919,14 @@ class PhoneRealtimeBridge:
             finally:
                 if owns_db and db is not None:
                     db.close()
+
+        args = args or {}
+        farewell_already_spoken = bool(args.get("farewell_already_spoken"))
+        if not farewell_already_spoken and self._openai_ws is not None and not self._openai_ws.closed:
+            fallback_farewell = "Thanks for calling. If anything changes, call us back. Goodbye."
+            with contextlib.suppress(Exception):
+                await self._send_agent_text(self._openai_ws, fallback_farewell)
+                await asyncio.sleep(self._farewell_playback_delay_seconds(fallback_farewell))
 
         account_sid = self.settings.TWILIO_ACCOUNT_SID
         auth_token = self.settings.TWILIO_AUTH_TOKEN

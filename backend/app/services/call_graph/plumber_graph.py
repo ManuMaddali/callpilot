@@ -350,7 +350,7 @@ class PlumberCallGraph:
         if hard_end_intent:
             state = self.merge_state_node(state, {"end_call_requested": True})
             farewell = "Thanks for calling. We'll be in touch. Take care."
-            tool_actions = [ToolAction(name="end_call", payload={})]
+            tool_actions = [ToolAction(name="end_call", payload={"farewell_already_spoken": True})]
             return GraphStepResult(
                 state=state,
                 state_patch=state.model_dump(),
@@ -365,7 +365,7 @@ class PlumberCallGraph:
         if not missing_fields and state.last_confirmed_summary and self._is_end_call_intent(turn_text):
             state = self.merge_state_node(state, {"end_call_requested": True})
             farewell = "Thanks for calling. We'll be in touch. Take care."
-            tool_actions = [ToolAction(name="end_call", payload={})]
+            tool_actions = [ToolAction(name="end_call", payload={"farewell_already_spoken": True})]
             return GraphStepResult(
                 state=state,
                 state_patch=state.model_dump(),
