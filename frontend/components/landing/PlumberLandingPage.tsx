@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
   MapPin,
@@ -38,6 +39,7 @@ const navLinks = [
   { href: "#how-it-works", label: "How It Works" },
   { href: "/technology", label: "Technology" },
   { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
 ];
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
@@ -135,6 +137,57 @@ const features = [
   "Dedicated plumber onboarding",
   "Custom service area and hours configuration",
   "Real-time dashboard and analytics",
+];
+
+const faqs = [
+  {
+    id: "faq-after-hours",
+    question: "What happens when someone calls after hours?",
+    answer:
+      `${BRAND_NAME} answers every call 24/7 — nights, weekends, and holidays. It captures the caller's name, phone number, address, issue, and urgency, then sends you a dispatch-ready summary so you can act on it first thing or dispatch immediately for emergencies.`,
+  },
+  {
+    id: "faq-emergency",
+    question: "How does the AI handle real emergencies like burst pipes or gas leaks?",
+    answer:
+      "You define what counts as an emergency during setup. When the AI detects urgency in-call (active flooding, gas smell, no water), it flags the call as emergency priority and can trigger an immediate alert to your on-call technician — no delay.",
+  },
+  {
+    id: "faq-callers-know",
+    question: "Will callers know they're talking to an AI?",
+    answer:
+      "The agent introduces itself as your AI receptionist so callers are never misled. That said, it's designed for natural, low-latency conversation — callers can interrupt, ask follow-up questions, and get real answers about your services. Most callers care more about getting help fast than who's answering.",
+  },
+  {
+    id: "faq-existing-number",
+    question: "Do I need to change my business phone number?",
+    answer:
+      "No. You keep your existing number and simply set up call forwarding to route calls to your AI receptionist. When you're available, you answer normally. When you can't, the AI picks up instead of voicemail.",
+  },
+  {
+    id: "faq-setup-time",
+    question: "How long does it take to set up?",
+    answer:
+      "Most plumbing teams go live in under an hour. You'll configure your service area, business hours, and emergency rules, then test with a few calls before switching to live mode. No code or technical setup needed.",
+  },
+  {
+    id: "faq-wrong-info",
+    question: "What if the AI captures something wrong or misunderstands the caller?",
+    answer:
+      "Every call includes a full transcript alongside the extracted fields, so you can always verify what was said. The AI confirms key details back to the caller during the conversation to reduce errors. You're never relying on the summary alone.",
+  },
+  {
+    id: "faq-cost",
+    question: "Is this worth it for a small plumbing operation?",
+    answer:
+      "The average emergency plumbing job is worth $800 or more. If the AI recovers even one missed call per month that would've gone to a competitor, it pays for itself multiple times over. It replaces the cost of an answering service at a fraction of the price.",
+  },
+  {
+    id: "faq-cancel",
+    question: "Can I pause or cancel anytime?",
+    answer:
+      "Yes. You can pause call handling instantly from your dashboard (the AI just stops answering), and there are no long-term contracts. Cancel anytime if it's not working for your team.",
+  },
 ];
 
 const phases: { id: CallPhase; label: string; duration: number }[] = [
@@ -887,6 +940,61 @@ function ComingSoonButton({ label }: { label: string }) {
   );
 }
 
+function Faq() {
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  return (
+    <section id="faq" className="py-12 md:py-16">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-12 space-y-4 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
+          <h2 className="text-balance text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Common questions from plumbing teams
+          </h2>
+        </div>
+
+        <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-sm">
+          {faqs.map((faq) => {
+            const isOpen = openId === faq.id;
+            return (
+              <div key={faq.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(isOpen ? null : faq.id)}
+                  className="flex w-full items-start gap-4 px-6 py-5 text-left transition-colors hover:bg-secondary/40"
+                >
+                  <span
+                    className={`mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                      isOpen
+                        ? "bg-primary text-white"
+                        : "bg-white/10 text-white/70"
+                    }`}
+                  >
+                    Q
+                  </span>
+                  <span className="flex-1 text-sm font-semibold leading-relaxed text-foreground md:text-base">
+                    {faq.question}
+                  </span>
+                  <ChevronDown
+                    className={`mt-1 h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-6 pb-5 pl-[3.5rem]">
+                    <p className="text-sm leading-relaxed text-muted-foreground">{faq.answer}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Footer() {
   return (
     <footer className="border-t border-border bg-card">
@@ -907,6 +1015,9 @@ function Footer() {
           </Link>
           <Link href="#pricing" className="transition-colors hover:text-foreground">
             Pricing
+          </Link>
+          <Link href="#faq" className="transition-colors hover:text-foreground">
+            FAQ
           </Link>
         </nav>
 
@@ -949,6 +1060,7 @@ export default function PlumberLandingPage() {
           <hr className="border-border" />
         </div>
         <Pricing />
+        <Faq />
         <FinalCTA />
       </main>
       <Footer />
