@@ -99,68 +99,69 @@ export default function FaqSection({ items }: FaqSectionProps) {
         </div>
 
         {/* ── Accordion ── */}
-        <div className="mt-12 space-y-3">
-          {items.map((item) => {
+        <div className="mt-12 divide-y divide-white/[0.06] rounded-2xl border border-white/[0.08] bg-white/[0.02]">
+          {items.map((item, index) => {
             const isOpen = openId === item.id;
             const answerId = `faq-answer-${item.id}`;
             const parsedAnswer = splitAnswer(item.answer);
+            const isFirst = index === 0;
+            const isLast = index === items.length - 1;
 
             return (
-              <article
+              <div
                 key={item.id}
-                className={`rounded-2xl border transition-all duration-200 ${
-                  isOpen
-                    ? "border-white/15 bg-white/[0.06]"
-                    : "border-white/[0.07] bg-white/[0.02] hover:border-white/12 hover:bg-white/[0.04]"
-                }`}
+                className={`${isFirst ? "rounded-t-2xl" : ""} ${isLast ? "rounded-b-2xl" : ""} ${
+                  isOpen ? "bg-white/[0.04]" : ""
+                } transition-colors duration-200`}
               >
                 <button
                   type="button"
-                  className="group w-full px-5 py-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl md:px-6"
+                  className={`group flex w-full items-start gap-4 px-6 py-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset ${
+                    isFirst ? "rounded-t-2xl" : ""
+                  } ${isLast && !isOpen ? "rounded-b-2xl" : ""}`}
                   onClick={() => setOpenId(isOpen ? null : item.id)}
                   aria-expanded={isOpen}
                   aria-controls={answerId}
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition-colors duration-200 ${
-                          isOpen
-                            ? "bg-primary/15 text-primary"
-                            : "bg-white/[0.06] text-white/40"
-                        }`}
-                      >
-                        Q
-                      </span>
-                      <span className="text-[15px] font-medium leading-snug text-foreground md:text-base">
-                        {item.question}
-                      </span>
-                    </div>
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-white/40 transition-transform duration-300 ${
-                        isOpen ? "rotate-180 text-primary" : ""
-                      }`}
-                    />
+                  {/* Q badge — fixed size, top-aligned */}
+                  <span
+                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors duration-200 ${
+                      isOpen
+                        ? "bg-primary text-white"
+                        : "bg-white/10 text-white/70"
+                    }`}
+                  >
+                    Q
+                  </span>
+
+                  {/* Question text + tags */}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="text-[15px] font-medium leading-snug text-foreground md:text-base">
+                      {item.question}
+                    </p>
+                    {item.audience?.length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.audience.map((entry) => (
+                          <span
+                            key={`${item.id}-${entry}`}
+                            className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-white/45"
+                          >
+                            {entry}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
-                  {item.audience?.length ? (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5 pl-10">
-                      {item.audience.map((entry) => (
-                        <span
-                          key={`${item.id}-${entry}`}
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] transition-colors duration-200 ${
-                            isOpen
-                              ? "bg-primary/10 text-primary/80"
-                              : "bg-white/[0.05] text-white/40"
-                          }`}
-                        >
-                          {entry}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
+                  {/* Chevron */}
+                  <ChevronDown
+                    className={`mt-1 h-4 w-4 shrink-0 text-white/30 transition-transform duration-300 ${
+                      isOpen ? "rotate-180 text-primary" : ""
+                    }`}
+                  />
                 </button>
 
+                {/* Answer panel */}
                 <div
                   id={answerId}
                   className={`grid overflow-hidden transition-all duration-300 ease-out ${
@@ -170,9 +171,9 @@ export default function FaqSection({ items }: FaqSectionProps) {
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <div className="border-t border-white/[0.07] mx-5 md:mx-6 pb-5 pt-4 pl-10">
+                    <div className="px-6 pb-5 pl-[3.5rem]">
                       {parsedAnswer.bullets.length ? (
-                        <ul className="space-y-2 pl-5 text-sm leading-relaxed text-white/65 md:text-[15px]">
+                        <ul className="space-y-2 pl-5 text-sm leading-relaxed text-white/60 md:text-[15px]">
                           {parsedAnswer.bullets.map((bullet) => (
                             <li key={`${item.id}-${bullet}`} className="list-disc">
                               {bullet}
@@ -184,7 +185,7 @@ export default function FaqSection({ items }: FaqSectionProps) {
                           {parsedAnswer.paragraphs.map((paragraph) => (
                             <p
                               key={`${item.id}-${paragraph}`}
-                              className="text-sm leading-relaxed text-white/65 md:text-[15px]"
+                              className="text-sm leading-relaxed text-white/60 md:text-[15px]"
                             >
                               {paragraph}
                             </p>
@@ -194,7 +195,7 @@ export default function FaqSection({ items }: FaqSectionProps) {
                     </div>
                   </div>
                 </div>
-              </article>
+              </div>
             );
           })}
         </div>
