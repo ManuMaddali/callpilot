@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Moon, Phone, Sun } from "lucide-react";
+import { Phone } from "lucide-react";
 
-import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type AuthOnboardingLayoutProps = {
@@ -12,7 +11,6 @@ type AuthOnboardingLayoutProps = {
 };
 
 export default function AuthOnboardingLayout({ children, title, subtitle }: AuthOnboardingLayoutProps) {
-  const { theme, toggleTheme } = usePlumberTheme();
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/70 backdrop-blur">
@@ -24,15 +22,6 @@ export default function AuthOnboardingLayout({ children, title, subtitle }: Auth
             <span className="text-xl font-bold tracking-tight text-foreground">{BRAND_NAME}</span>
           </Link>
           <div className="flex items-center gap-4 text-sm">
-            <button
-              type="button"
-              className="secondary"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleTheme}
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
             <Link href="/technology" className="text-muted-foreground transition hover:text-foreground">
               Technology
             </Link>

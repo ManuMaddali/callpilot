@@ -13,23 +13,22 @@ import {
   Clock,
   MapPin,
   Menu,
-  Moon,
+
   Phone,
   PhoneIncoming,
   PhoneOff,
   Settings,
   Shield,
-  Sun,
+
   User,
   Wrench,
   X,
   Zap,
 } from "lucide-react";
 
-import FaqSection from "../marketing/FaqSection";
 import { PrimaryCTA, SecondaryCTA } from "../marketing/CTA";
 import { TrustRow } from "../marketing/TrustRow";
-import { usePlumberTheme } from "../../hooks/usePlumberTheme";
+
 import { BRAND_NAME, BRAND_PRODUCT, BRAND_TAGLINE } from "../../lib/brand";
 
 type CallPhase = "ringing" | "greeting" | "issue" | "details" | "confirm" | "qa" | "complete";
@@ -38,7 +37,6 @@ const navLinks = [
   { href: "#how-it-works", label: "How It Works" },
   { href: "/technology", label: "Technology" },
   { href: "#pricing", label: "Pricing" },
-  { href: "#faq", label: "FAQ" },
 ];
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
@@ -138,51 +136,6 @@ const features = [
   "Real-time dashboard and analytics",
 ];
 
-const faqs = [
-  {
-    id: "faq-after-hours-coverage",
-    audience: ["FOR PLUMBERS"],
-    question: "Will this reliably cover after-hours, weekends, and holiday calls?",
-    answer:
-      `Yes. ${BRAND_NAME} answers 24/7 and follows your schedule, service area, and escalation rules. Instead of sending callers to voicemail, it captures the job details immediately and routes urgent calls to your on-call flow.`,
-  },
-  {
-    id: "faq-emergency-routing",
-    audience: ["FOR DISPATCH TEAMS"],
-    question: "How does emergency routing work when someone has an active leak or burst pipe?",
-    answer:
-      "You define what counts as emergency and who gets paged. The system flags urgency in-call, can transfer live when required, and sends a structured handoff (issue, address, callback, urgency) so your technician is not calling blind.",
-  },
-  {
-    id: "faq-summaries-vs-transcripts",
-    audience: ["FOR OWNERS"],
-    question: "Do I get actionable summaries or just raw transcripts?",
-    answer:
-      "You get both. Every call includes transcript + extracted fields (name, number, address, issue, urgency) and a short dispatch-ready summary so your team can book or dispatch quickly without replaying the entire call.",
-  },
-  {
-    id: "faq-go-live-time",
-    audience: ["FOR OPERATORS"],
-    question: "How quickly can a plumbing business go live?",
-    answer:
-      "Most teams can go live in under an hour. The core steps are forwarding your number, setting service windows and guardrails, and validating your emergency behavior in test mode before flipping to live.",
-  },
-  {
-    id: "faq-automation-risk",
-    audience: ["FOR FOUNDERS"],
-    question: "How do you prevent bad automation from creating operational risk?",
-    answer:
-      "The platform is built with production controls: staged activation (paused/test/active), authenticated ingress, and fail-closed behavior on critical paths. Teams can run approval-first workflows before enabling full autonomy.",
-  },
-  {
-    id: "faq-business-outcomes",
-    audience: ["FOR FOUNDERS", "FOR VCS"],
-    question: "What business outcomes should we expect if this works?",
-    answer:
-      "The primary outcome is call capture and faster dispatch conversion, especially after hours. Teams typically evaluate impact using missed-call recovery, emergency response speed, and time-to-dispatch from first ring to technician handoff.",
-  },
-];
-
 const phases: { id: CallPhase; label: string; duration: number }[] = [
   { id: "ringing", label: "Incoming call", duration: 1500 },
   { id: "greeting", label: "AI answers", duration: 2000 },
@@ -269,7 +222,6 @@ const smsPreviews = [
 
 function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { theme, toggleTheme } = usePlumberTheme();
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-md">
@@ -304,15 +256,6 @@ function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          <button
-            type="button"
-            className="secondary"
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            {theme === "dark" ? "Light" : "Dark"}
-          </button>
           <PrimaryCTA href={DEMO_HREF} className="px-5 py-2.5 text-sm">
             Book a live demo
           </PrimaryCTA>
@@ -357,18 +300,6 @@ function Navbar() {
             ))}
           </nav>
           <div className="mt-6 flex flex-col gap-3">
-            <button
-              type="button"
-              className="secondary w-full"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={() => {
-                toggleTheme();
-                setMobileOpen(false);
-              }}
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
             <PrimaryCTA href={DEMO_HREF} className="w-full px-5 py-3">
               Book a live demo
             </PrimaryCTA>
@@ -976,9 +907,6 @@ function Footer() {
           <Link href="#pricing" className="transition-colors hover:text-foreground">
             Pricing
           </Link>
-          <Link href="#faq" className="transition-colors hover:text-foreground">
-            FAQ
-          </Link>
         </nav>
 
         <p className="text-sm text-muted-foreground">© {new Date().getFullYear()} {BRAND_NAME}</p>
@@ -1019,7 +947,6 @@ export default function PlumberLandingPage() {
           <hr className="border-border" />
         </div>
         <Pricing />
-        <FaqSection items={faqs} />
         <FinalCTA />
       </main>
       <Footer />

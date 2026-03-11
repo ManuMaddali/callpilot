@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Moon, Phone, Sun } from "lucide-react";
+import { Phone } from "lucide-react";
 
-import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
@@ -23,7 +22,6 @@ export default function MarketingLayout({
   ctaSlot,
   showHeader = true,
 }: MarketingLayoutProps) {
-  const { theme, toggleTheme } = usePlumberTheme();
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
       {showHeader ? (
@@ -37,15 +35,6 @@ export default function MarketingLayout({
             </Link>
 
             <div className="flex items-center gap-4">
-              <button
-                type="button"
-                className="secondary"
-                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                onClick={toggleTheme}
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                {theme === "dark" ? "Light" : "Dark"}
-              </button>
               {navLinks.length ? (
                 <nav className="hidden items-center gap-4 text-sm text-muted-foreground md:flex">
                   {navLinks.map((link) => (

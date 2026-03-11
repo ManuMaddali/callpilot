@@ -1,12 +1,11 @@
 import Link from "next/link";
 import Head from "next/head";
 import { useState, type ReactElement } from "react";
-import { Check, Menu, Moon, Shield, Sparkles, Sun, Timer, Waypoints, X, Zap } from "lucide-react";
+import { Check, Menu, Shield, Sparkles, Timer, Waypoints, X, Zap } from "lucide-react";
 
 import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { PipelineDiagram } from "../components/marketing/PipelineDiagram";
 import { TrustRow } from "../components/marketing/TrustRow";
-import { usePlumberTheme } from "../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../lib/brand";
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
@@ -15,12 +14,10 @@ const navLinks = [
   { href: "/", label: "Home" },
   { href: "/#how-it-works", label: "How It Works" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/#faq", label: "FAQ" },
   { href: "/technology", label: "Technology" },
 ];
 
 export default function TechnologyPage() {
-  const { theme, toggleTheme } = usePlumberTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const title = `${BRAND_NAME} Technology`;
   const description = `${BRAND_NAME} system architecture for realtime, reliable call intake and dispatch handoff.`;
@@ -66,15 +63,6 @@ export default function TechnologyPage() {
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <button
-              type="button"
-              className="secondary"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleTheme}
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
             <PrimaryCTA href={DEMO_HREF}>
               Book a live demo
             </PrimaryCTA>
@@ -108,18 +96,6 @@ export default function TechnologyPage() {
               ))}
             </nav>
             <div className="mt-6 flex flex-col gap-3">
-              <button
-                type="button"
-                className="secondary w-full"
-                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                onClick={() => {
-                  toggleTheme();
-                  setMobileOpen(false);
-                }}
-              >
-                {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                {theme === "dark" ? "Light" : "Dark"}
-              </button>
               <PrimaryCTA href={DEMO_HREF} className="w-full">
                 Book a live demo
               </PrimaryCTA>

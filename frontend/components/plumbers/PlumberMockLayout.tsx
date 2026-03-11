@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
-import { Moon, Phone, Sun } from "lucide-react";
+import { Phone } from "lucide-react";
 
-import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
@@ -22,8 +21,6 @@ const mockNav: NavLink[] = [
 
 export default function PlumberMockLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { theme, toggleTheme } = usePlumberTheme();
-
   const isRouteActive = (href: string) => router.pathname === href || router.pathname.startsWith(`${href}/`);
   const activeSection = mockNav.find((link) => isRouteActive(link.href))?.label ?? "Workspace";
   const isOverview = router.pathname === "/plumbers/mock/overview";
@@ -63,15 +60,6 @@ export default function PlumberMockLayout({ children }: { children: ReactNode })
             <h1 className="text-2xl font-semibold text-text">{activeSection}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className="secondary"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleTheme}
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              {theme === "dark" ? "Light" : "Dark"}
-            </button>
             <div className="flex items-center gap-2">
               <button type="button" className="app-avatar" aria-label="Showcase account">
                 M
