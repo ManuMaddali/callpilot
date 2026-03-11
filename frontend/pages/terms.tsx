@@ -87,10 +87,18 @@ export default function TermsPage() {
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
             <h2 className="text-lg font-semibold">4. Limitation of Liability</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              To the fullest extent permitted by law, {BRAND_NAME} and its operators, officers, and
-              affiliates shall not be liable for any indirect, incidental, special, consequential, or
-              punitive damages, including but not limited to loss of profits, data, or business
-              opportunity, arising out of or in connection with your use of the service.
+              Except as expressly provided in this agreement, {BRAND_NAME} and its operators are not
+              liable for any indirect, incidental, or consequential damages (including but not limited to
+              damages resulting from loss of use, loss of profits, interruption or loss of business, lost
+              revenue, and lost opportunity) arising out of any of the terms of this agreement or with
+              respect to its performance hereunder.
+            </p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              The foregoing limitation of liability and exclusion of damages applies even if a party had
+              or should have had knowledge, actual or constructive, of the possibility of such damages.
+              This limitation shall apply whether a claim is based on breach of contract, breach of
+              warranty, tort (including negligence), product liability, strict liability, or otherwise, and
+              notwithstanding any failure of essential purpose of any limited remedy herein.
             </p>
           </section>
 
