@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import type { ReactNode } from "react";
 import { Phone } from "lucide-react";
 
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
@@ -21,6 +22,7 @@ const mockNav: NavLink[] = [
 
 export default function PlumberMockLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  usePlumberTheme();
   const isRouteActive = (href: string) => router.pathname === href || router.pathname.startsWith(`${href}/`);
   const activeSection = mockNav.find((link) => isRouteActive(link.href))?.label ?? "Workspace";
   const isOverview = router.pathname === "/plumbers/mock/overview";

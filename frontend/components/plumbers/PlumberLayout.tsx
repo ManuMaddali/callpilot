@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Phone } from "lucide-react";
 
 import { useAuth } from "../../hooks/useAuth";
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
@@ -24,6 +25,7 @@ const plumberNav: NavLink[] = [
 export default function PlumberLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { isAuthenticated, isLoading, logout, user } = useAuth();
+  usePlumberTheme();
   const isRouteActive = (href: string) => router.pathname === href || router.pathname.startsWith(`${href}/`);
   const isOwner = (user?.email || "").toLowerCase() === OWNER_EMAIL;
   const navLinks: NavLink[] = isOwner

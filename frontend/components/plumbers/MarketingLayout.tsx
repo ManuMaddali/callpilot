@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Phone } from "lucide-react";
 
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type NavLink = {
@@ -22,6 +23,7 @@ export default function MarketingLayout({
   ctaSlot,
   showHeader = true,
 }: MarketingLayoutProps) {
+  usePlumberTheme();
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
       {showHeader ? (

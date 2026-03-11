@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Phone } from "lucide-react";
 
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../../lib/brand";
 
 type AuthOnboardingLayoutProps = {
@@ -11,6 +12,7 @@ type AuthOnboardingLayoutProps = {
 };
 
 export default function AuthOnboardingLayout({ children, title, subtitle }: AuthOnboardingLayoutProps) {
+  usePlumberTheme();
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/70 backdrop-blur">

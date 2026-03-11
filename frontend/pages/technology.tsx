@@ -6,6 +6,7 @@ import { Check, Menu, Shield, Sparkles, Timer, Waypoints, X, Zap } from "lucide-
 import { PrimaryCTA, SecondaryCTA } from "../components/marketing/CTA";
 import { PipelineDiagram } from "../components/marketing/PipelineDiagram";
 import { TrustRow } from "../components/marketing/TrustRow";
+import { usePlumberTheme } from "../hooks/usePlumberTheme";
 import { BRAND_NAME } from "../lib/brand";
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
@@ -18,6 +19,7 @@ const navLinks = [
 ];
 
 export default function TechnologyPage() {
+  usePlumberTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const title = `${BRAND_NAME} Technology`;
   const description = `${BRAND_NAME} system architecture for realtime, reliable call intake and dispatch handoff.`;

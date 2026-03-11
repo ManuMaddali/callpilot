@@ -28,6 +28,7 @@ import {
 
 import { PrimaryCTA, SecondaryCTA } from "../marketing/CTA";
 import { TrustRow } from "../marketing/TrustRow";
+import { usePlumberTheme } from "../../hooks/usePlumberTheme";
 
 import { BRAND_NAME, BRAND_PRODUCT, BRAND_TAGLINE } from "../../lib/brand";
 
@@ -930,6 +931,7 @@ function Footer() {
 }
 
 export default function PlumberLandingPage() {
+  usePlumberTheme();
   return (
     <div className="plumber-theme flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
