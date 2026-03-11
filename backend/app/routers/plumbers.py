@@ -8,7 +8,12 @@ from app.dependencies import get_current_business, get_current_user
 from app.models import Business, PhoneAgentConfig
 from app.schemas import PlumberOnboardingRequest, PlumberOnboardingResponse
 from app.services.phone_agent import get_or_create_phone_agent_config
+from app.services.plumber_sms_templates import build_opt_in_confirmation_sms
+from app.services.sms_service import send_sms
 from app.services.twilio_phone import normalize_phone_number
+from app.logger import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(
     prefix="/plumbers",
@@ -90,6 +95,28 @@ def upsert_plumber_onboarding(
     db.commit()
     db.refresh(config)
     db.refresh(current_business)
+
+    # ── A2P 10DLC opt-in confirmation SMS ──────────────────────────
+    # Send once on first activation so the owner knows they're enrolled
+    # and carriers see a compliant opt-in message.
+    sms_dest = None
+    sms_config = config.vertical_config_json if isinstance(config.vertical_config_json, dict) else {}
+    sms_section = sms_config.get("sms") if isinstance(sms_config.get("sms"), dict) else {}
+    sms_dest = sms_section.get("owner_phone") or current_business.phone
+    if sms_dest and not sms_section.get("opt_in_sent"):
+        try:
+            body = build_opt_in_confirmation_sms(current_business.name or "Your Business")
+            sid = send_sms(sms_dest, body)
+            if sid:
+                sms_section["opt_in_sent"] = True
+                sms_section["opt_in_sid"] = sid
+                sms_config["sms"] = sms_section
+                config.vertical_config_json = sms_config
+                db.add(config)
+                db.commit()
+                logger.info("Plumber opt-in SMS sent", extra={"business_id": current_business.id, "sid": sid})
+        except Exception:
+            logger.exception("Failed to send plumber opt-in SMS", extra={"business_id": current_business.id})
 
     return PlumberOnboardingResponse(
         ok=True,

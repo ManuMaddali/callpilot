@@ -63,4 +63,20 @@ def build_owner_call_summary_sms(
     if dashboard_url:
         lines.extend(["", f"Review: {dashboard_url}"])
 
+    lines.extend(["", "Reply STOP to opt out. HELP for info."])
+
     return "\n".join(lines).strip()
+
+
+def build_opt_in_confirmation_sms(business_name: str) -> str:
+    """First-time opt-in message sent when a plumber activates their account.
+
+    This satisfies A2P 10DLC compliance by confirming consent, stating
+    message frequency, and including STOP / HELP keywords.
+    """
+    return (
+        f"[{business_name}] CallPilot AI Call Alerts: "
+        "You're now receiving call summaries from your AI receptionist. "
+        "Msg frequency varies. Msg & data rates may apply. "
+        "Reply STOP to opt out, HELP for info."
+    )

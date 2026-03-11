@@ -8,7 +8,7 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-8 lg:py-14">
         <div className="space-y-4">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Privacy Policy</h1>
-          <p className="text-sm text-muted-foreground">Last updated: February 2026</p>
+          <p className="text-sm text-muted-foreground">Last updated: March 2026</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
             This policy describes how {BRAND_NAME} collects and uses information when you use the
             service. If you do not agree with this policy, do not use the service.
@@ -40,6 +40,46 @@ export default function PrivacyPage() {
             database services) to operate the product. We retain data only as needed for service
             operation, security, compliance, and legitimate business purposes.
           </p>
+        </section>
+
+        <section className="mt-4 space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <h2 className="text-xl font-semibold">SMS &amp; text messaging</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            When you activate your {BRAND_NAME} account, you consent to receive automated text messages
+            related to your AI receptionist service. These include call summary alerts, missed-call
+            notifications, and emergency dispatch notices sent to the phone number you provide during
+            onboarding.
+          </p>
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            <li>
+              <strong>Message frequency:</strong> Varies based on inbound call volume to your business.
+            </li>
+            <li>
+              <strong>Message and data rates may apply.</strong> Contact your wireless carrier for
+              details about your messaging plan.
+            </li>
+            <li>
+              <strong>Opt-out:</strong> Reply <span className="font-mono font-semibold">STOP</span> to
+              any message to stop receiving texts. You will receive a one-time confirmation that you have
+              been unsubscribed.
+            </li>
+            <li>
+              <strong>Help:</strong> Reply <span className="font-mono font-semibold">HELP</span> to any
+              message for support information, or contact us at{" "}
+              <a className="underline hover:text-foreground" href={`mailto:${SUPPORT_EMAIL}`}>
+                {SUPPORT_EMAIL}
+              </a>
+              .
+            </li>
+            <li>
+              <strong>No sharing:</strong> We will not sell, rent, or share your mobile phone number with
+              third parties for promotional purposes.
+            </li>
+            <li>
+              <strong>Carriers supported:</strong> Compatible with all major US carriers. Carriers are
+              not liable for delayed or undelivered messages.
+            </li>
+          </ul>
         </section>
 
         <section className="mt-4 space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
