@@ -12,10 +12,8 @@ const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
 
 const navLinks = [
   { label: "Features", href: "#features" },
-  { label: "How It Works", href: "#how-it-works" },
   { label: "Pricing", href: "#pricing" },
   { label: "FAQ", href: "#faq" },
-  { label: "Technology", href: "/technology" },
 ];
 
 export function Header() {
