@@ -55,9 +55,6 @@ export function HowItWorks() {
       <div className="max-w-6xl mx-auto">
         {/* Section header */}
         <div className="text-center mb-16">
-          <span className="inline-block text-sm text-primary font-medium mb-4">
-            How it works
-          </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-foreground text-balance">
             From setup to live calls in{" "}
             <span className="text-primary">under an hour</span>

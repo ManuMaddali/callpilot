@@ -40,9 +40,6 @@ export function PricingSection() {
       <div className="max-w-4xl mx-auto">
         {/* Section header */}
         <div className="text-center mb-16">
-          <span className="inline-block text-sm text-primary font-medium mb-4">
-            Pricing
-          </span>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-foreground text-balance">
             One plan. Everything included.
           </h2>

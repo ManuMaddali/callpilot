@@ -2,7 +2,6 @@
 
 import { usePlumberTheme } from "@/hooks/usePlumberTheme";
 import { Header } from "@/components/landing/header";
-import { Hero } from "@/components/landing/hero";
 import { DemoSection } from "@/components/landing/demo-section";
 import { SMSPreview } from "@/components/landing/sms-preview";
 import { ProblemSection } from "@/components/landing/problem-section";
@@ -16,15 +15,12 @@ export default function PlumberLandingPage() {
   return (
     <main className="plumber-theme min-h-screen bg-background text-foreground overflow-x-hidden">
       <Header />
-      <Hero />
-      <DemoSection />
-      <SMSPreview />
       <section id="features">
         <ProblemSection />
       </section>
-      <section id="how-it-works">
-        <HowItWorks />
-      </section>
+      <DemoSection />
+      <SMSPreview />
+      <HowItWorks />
       <section id="pricing">
         <PricingSection />
       </section>
