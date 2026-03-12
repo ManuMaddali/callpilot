@@ -71,17 +71,23 @@ body {
 
 /* Plumber dark mode: toggle via html[data-plumber-theme="dark"] */
 html[data-plumber-theme="dark"] .plumber-theme {
-  --background: 222 47% 11%;
-  --foreground: 210 20% 98%;
-  --card: 222 47% 13%;
-  --card-foreground: 210 20% 98%;
-  --popover: 222 47% 13%;
-  --popover-foreground: 210 20% 98%;
-  --secondary: 222 20% 18%;
-  --secondary-foreground: 210 20% 96%;
-  --muted-foreground: 215 15% 70%;
-  --input: 222 20% 22%;
-  --ring: 174 62% 38%;
+  --background: 230 30% 10%;
+  --foreground: 0 0% 96%;
+  --card: 230 28% 12%;
+  --card-foreground: 0 0% 96%;
+  --popover: 230 28% 12%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 170 60% 45%;
+  --primary-foreground: 230 30% 10%;
+  --secondary: 230 22% 16%;
+  --secondary-foreground: 0 0% 96%;
+  --muted-foreground: 0 0% 55%;
+  --accent-foreground: 230 30% 10%;
+  --destructive: 15 70% 50%;
+  --destructive-foreground: 0 0% 96%;
+  --input: 230 22% 16%;
+  --ring: 170 60% 45%;
+  --border: 230 22% 20%;
   color-scheme: dark;
 }
 
