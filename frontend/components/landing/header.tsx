@@ -3,9 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BRAND_NAME } from "@/lib/brand";
 
 const DEMO_HREF = "https://calendly.com/manumaddali1999/30min";
 const INVITE_HREF = "/login?next=/plumbers/setup&message=invite_required";
@@ -39,9 +38,20 @@ export function Header() {
       )}
     >
       <div className="max-w-6xl mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-xl font-bold text-primary">{BRAND_NAME}</span>
+        <div className="flex items-center justify-between h-18 py-3">
+          <Link href="/" className="flex items-center gap-3 group">
+            {/* Logo icon */}
+            <div className="relative">
+              <div className="w-9 h-9 rounded-xl bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors">
+                <Phone className="h-4 w-4 text-primary" />
+              </div>
+              <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
+            </div>
+            {/* Brand name */}
+            <span className="text-2xl font-extrabold tracking-tight">
+              <span className="text-foreground">Call</span>
+              <span className="text-primary">Pilot</span>
+            </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-8">
