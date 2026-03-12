@@ -44,6 +44,13 @@ class InviteAcceptRequest(BaseModel):
     name: Optional[str] = Field(None, description="Optional display name")
 
 
+class ResetPasswordRequest(BaseModel):
+    """Request body for resetting a user password."""
+
+    email: str = Field(..., description="User email address")
+    new_password: str = Field(..., min_length=8, description="New plaintext password")
+
+
 class UserResponse(BaseModel):
     """Basic user details exposed via the API."""
 

@@ -117,7 +117,9 @@ export default function LoginPage() {
             {submitting ? "Signing in…" : "Log in"}
           </button>
           <p className="text-center text-xs text-muted-foreground">
-            Secure sign-in. Invite links are single-use.
+            <Link href="/reset-password" className="font-medium text-primary hover:underline">
+              Forgot password?
+            </Link>
           </p>
         </form>
 

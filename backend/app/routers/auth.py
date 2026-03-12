@@ -15,6 +15,7 @@ from app.schemas import (
     BusinessResponse,
     InviteAcceptRequest,
     LoginRequest,
+    ResetPasswordRequest,
     SignupRequest,
     UserResponse,
 )
@@ -109,6 +110,20 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
         user=UserResponse.model_validate(user),
         business=BusinessResponse.model_validate(business),
     )
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Reset a user's password by email. Simple direct reset (no email verification)."""
+    user = db.execute(select(User).where(User.email == payload.email.lower())).scalar_one_or_none()
+    if user is None:
+        # Return success even if user not found to avoid email enumeration
+        return {"ok": True}
+
+    user.hashed_password = get_password_hash(payload.new_password)
+    db.add(user)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/invite/accept", response_model=AuthResponse)
