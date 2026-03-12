@@ -218,7 +218,7 @@ export function DemoSection() {
                   <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
                     <div className="text-center">
                       <Phone className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                      <p>Press "Start simulation" to watch the call</p>
+                      <p>Press &ldquo;Start simulation&rdquo; to watch the call</p>
                     </div>
                   </div>
                 ) : (
