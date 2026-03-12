@@ -68,7 +68,8 @@ export default function InviteAcceptPage() {
           status >= 400 && status < 500
             ? "Invite link is invalid or expired."
             : "Something went wrong. Try again.",
-          status
+          status,
+          null
         );
       }
       const data = await res.json();
