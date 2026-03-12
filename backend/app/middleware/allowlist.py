@@ -36,11 +36,7 @@ class AllowlistMiddleware:
         if not self.enabled:
             return await self.app(scope, receive, send)
 
-<<<<<<< HEAD
-        # Never block OPTIONS — let CORSMiddleware handle all preflight requests
-=======
         # Never block OPTIONS — CORSMiddleware must handle all preflight requests
->>>>>>> staging
         if scope.get("type") == "http" and scope.get("method") == "OPTIONS":
             return await self.app(scope, receive, send)
 
