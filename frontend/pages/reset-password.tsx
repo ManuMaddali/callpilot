@@ -5,7 +5,6 @@ import type { ReactElement } from "react";
 
 import AuthOnboardingLayout from "../components/plumbers/AuthOnboardingLayout";
 import { BRAND_NAME } from "../lib/brand";
-import { getApiBaseUrl } from "../lib/apiBase";
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState("");
@@ -31,7 +30,7 @@ export default function ResetPasswordPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/auth/reset-password`, {
+      const res = await fetch("/proxy/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, new_password: newPassword }),
