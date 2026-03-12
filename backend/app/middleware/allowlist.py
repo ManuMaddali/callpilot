@@ -36,10 +36,6 @@ class AllowlistMiddleware:
         if not self.enabled:
             return await self.app(scope, receive, send)
 
-        # Always let OPTIONS through so CORSMiddleware can handle preflight
-        if scope.get("type") == "http" and scope.get("method") == "OPTIONS":
-            return await self.app(scope, receive, send)
-
         path = scope.get("path", "")
         if self._allowed(path):
             return await self.app(scope, receive, send)
