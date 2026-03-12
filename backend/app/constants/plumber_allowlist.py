@@ -2,6 +2,7 @@ PLUMBER_ALLOWLIST_EXACT = (
     "/health",
     "/healthz",
     "/api/v1/auth/login",
+    "/api/v1/auth/reset-password",
     "/api/v1/auth/invite/accept",
     "/api/v1/me",
     "/api/v1/onboarding/status",
