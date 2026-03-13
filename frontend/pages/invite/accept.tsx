@@ -57,7 +57,28 @@ export default function InviteAcceptPage() {
     }
     setSubmitting(true);
     try {
-      await acceptInvite({ token, password, name: name || undefined });
+      const res = await fetch("/proxy/auth/invite/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password, name: name || undefined }),
+      });
+      if (!res.ok) {
+        const status = res.status;
+        throw new ApiError(
+          status >= 400 && status < 500
+            ? "Invite link is invalid or expired."
+            : "Something went wrong. Try again.",
+          status,
+          null
+        );
+      }
+      const data = await res.json();
+      // Persist auth same as useAuth.persistAuthPayload
+      if (data.access_token) {
+        window.localStorage.setItem("lag_token", data.access_token);
+        if (data.user) window.localStorage.setItem("lag_user", JSON.stringify(data.user));
+        if (data.business) window.localStorage.setItem("lag_business", JSON.stringify(data.business));
+      }
       void router.replace(nextRoute);
     } catch (err) {
       if (process.env.NODE_ENV === "development" && err instanceof Error) {

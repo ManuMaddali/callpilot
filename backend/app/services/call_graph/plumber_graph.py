@@ -346,26 +346,17 @@ class PlumberCallGraph:
             pending_summary = self._build_confirmation_summary(state)
             state = self.merge_state_node(state, {"pending_confirmation_summary": pending_summary})
 
+        last_question = str(state.model_dump().get("last_question") or "").lower()
+        asked_anything_else = "anything else" in last_question
+        end_intent = self._is_end_call_intent(turn_text)
         hard_end_intent = self._is_hard_end_intent(turn_text)
-        if hard_end_intent:
+        should_end_call = hard_end_intent or (
+            end_intent and (asked_anything_else or (not missing_fields and state.last_confirmed_summary))
+        )
+        if should_end_call:
             state = self.merge_state_node(state, {"end_call_requested": True})
-            farewell = "Thanks for calling. We'll be in touch. Take care."
-            tool_actions = [ToolAction(name="end_call", payload={"farewell_already_spoken": True})]
-            return GraphStepResult(
-                state=state,
-                state_patch=state.model_dump(),
-                tool_actions=tool_actions,
-                agent_text=farewell,
-                next_question=None,
-                path="fast",
-                llm_calls=llm_calls,
-                llm_latency_ms=llm_latency_ms,
-            )
-
-        if not missing_fields and state.last_confirmed_summary and self._is_end_call_intent(turn_text):
-            state = self.merge_state_node(state, {"end_call_requested": True})
-            farewell = "Thanks for calling. We'll be in touch. Take care."
-            tool_actions = [ToolAction(name="end_call", payload={"farewell_already_spoken": True})]
+            farewell = "Got it."
+            tool_actions = [ToolAction(name="end_call", payload={"farewell_already_spoken": False})]
             return GraphStepResult(
                 state=state,
                 state_patch=state.model_dump(),
@@ -1162,13 +1153,73 @@ class PlumberCallGraph:
             "nope",
             "that s it",
             "that s all",
+            "that s all for now",
+            "that s all i need",
+            "that s all i needed",
+            "that s everything",
+            "that s it thanks",
+            "that s it thank you",
+            "that is it",
+            "that is all",
+            "that is all i need",
+            "that will be all",
+            "that ll be all",
+            "that ll do",
+            "that should be all",
             "nothing else",
+            "nothing else today",
+            "nothing more",
+            "no thank you",
+            "no thanks",
+            "no that s all",
+            "no that s it",
+            "nope that s all",
+            "nah that s all",
+            "nah we re good",
+            "nah i m good",
             "all set",
+            "all set here",
+            "all set now",
+            "all set today",
+            "all good",
+            "we re all set",
             "we re good",
+            "we re all good",
             "we are good",
+            "we are all set",
+            "we are all good",
+            "i m good",
+            "i m all set",
+            "i m all good",
+            "i m done",
+            "i m finished",
+            "i am good",
+            "i am all set",
+            "i am all good",
+            "i am done",
+            "i am finished",
+            "i don t need anything else",
+            "i dont need anything else",
+            "i do not need anything else",
+            "i m just testing",
+            "just testing",
+            "just checking",
+            "just checking in",
             "bye",
             "goodbye",
+            "see ya",
+            "see you",
+            "see you later",
+            "talk to you later",
+            "have a good one",
+            "have a good day",
+            "have a nice day",
+            "take care",
+            "thanks bye",
+            "thank you bye",
             "hang up",
+            "disconnect",
+            "end the call",
         ]
         if any(_contains_phrase(normalized, phrase) for phrase in strong_phrases):
             return True
@@ -1184,13 +1235,39 @@ class PlumberCallGraph:
         strong_phrases = [
             "that s it",
             "that s all",
+            "that s all for now",
+            "that s everything",
+            "that s all i need",
+            "that will be all",
+            "that ll be all",
+            "that ll do",
             "nothing else",
+            "nothing else today",
+            "no thank you",
+            "no thanks",
             "all set",
+            "all set here",
+            "all good",
+            "we re all set",
             "we re good",
             "we are good",
+            "i m good",
+            "i m done",
+            "i m finished",
+            "i am done",
+            "i am finished",
             "bye",
             "goodbye",
+            "see ya",
+            "see you",
+            "see you later",
+            "talk to you later",
+            "have a good one",
+            "have a good day",
+            "take care",
             "hang up",
+            "disconnect",
+            "end the call",
         ]
         if any(_contains_phrase(normalized, phrase) for phrase in strong_phrases):
             return True
