@@ -3926,7 +3926,10 @@ class PhoneRealtimeBridge:
         args = args or {}
         farewell_already_spoken = bool(args.get("farewell_already_spoken"))
         if not farewell_already_spoken and self._openai_ws is not None and not self._openai_ws.closed:
-            fallback_farewell = "Thanks for calling. If anything changes, call us back. Goodbye."
+            business_name = (self.business_name or "our business").strip()
+            fallback_farewell = (
+                f"Thanks for calling {business_name}. If you need anything else, call us back. Goodbye."
+            )
             with contextlib.suppress(Exception):
                 await self._send_agent_text(self._openai_ws, fallback_farewell)
                 await asyncio.sleep(self._farewell_playback_delay_seconds(fallback_farewell))
