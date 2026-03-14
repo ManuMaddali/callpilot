@@ -14,10 +14,19 @@ export function AnimatedBackground() {
 
     let animationFrameId: number
     let time = 0
+    let width = 0
+    let height = 0
+    let dpr = 1
 
     const resize = () => {
-      canvas.width = window.innerWidth
-      canvas.height = window.innerHeight
+      dpr = window.devicePixelRatio || 1
+      width = window.innerWidth
+      height = window.innerHeight
+      canvas.width = width * dpr
+      canvas.height = height * dpr
+      canvas.style.width = "100%"
+      canvas.style.height = "100%"
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
     resize()
@@ -62,16 +71,38 @@ export function AnimatedBackground() {
       })
     })
 
+    const drawRoundedRect = (x: number, y: number, w: number, h: number, r: number) => {
+      const radius = Math.min(r, w / 2, h / 2)
+      ctx.beginPath()
+      ctx.moveTo(x + radius, y)
+      ctx.lineTo(x + w - radius, y)
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius)
+      ctx.lineTo(x + w, y + h - radius)
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h)
+      ctx.lineTo(x + radius, y + h)
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius)
+      ctx.lineTo(x, y + radius)
+      ctx.quadraticCurveTo(x, y, x + radius, y)
+      ctx.closePath()
+    }
+
     // Draw phone icon
     const drawPhone = (x: number, y: number, size: number, opacity: number) => {
       ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
       ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.roundRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.roundRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
-      ctx.stroke()
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath()
+        ctx.roundRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.roundRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
+        ctx.stroke()
+      } else {
+        drawRoundedRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
+        ctx.stroke()
+        drawRoundedRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
+        ctx.stroke()
+      }
     }
 
     // Draw wave icon
@@ -111,42 +142,42 @@ export function AnimatedBackground() {
 
     const animate = () => {
       // Clear with dark background
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height)
+      const gradient = ctx.createLinearGradient(0, 0, 0, height)
       gradient.addColorStop(0, "rgb(10, 14, 23)")
       gradient.addColorStop(1, "rgb(8, 11, 18)")
       ctx.fillStyle = gradient
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.fillRect(0, 0, width, height)
 
       // Subtle grid pattern
       ctx.strokeStyle = "rgba(255, 255, 255, 0.08)"
       ctx.lineWidth = 1
       const gridSize = 60
-      for (let x = 0; x < canvas.width; x += gridSize) {
+      for (let x = 0; x < width; x += gridSize) {
         ctx.beginPath()
         ctx.moveTo(x, 0)
-        ctx.lineTo(x, canvas.height)
+        ctx.lineTo(x, height)
         ctx.stroke()
       }
-      for (let y = 0; y < canvas.height; y += gridSize) {
+      for (let y = 0; y < height; y += gridSize) {
         ctx.beginPath()
         ctx.moveTo(0, y)
-        ctx.lineTo(canvas.width, y)
+        ctx.lineTo(width, y)
         ctx.stroke()
       }
 
       // Slow sine wave lines
       const waveConfigs = [
-        { y: canvas.height * 0.25, amplitude: 30, frequency: 0.003, speed: 0.4, opacity: 0.18 },
-        { y: canvas.height * 0.45, amplitude: 25, frequency: 0.004, speed: 0.3, opacity: 0.15 },
-        { y: canvas.height * 0.65, amplitude: 35, frequency: 0.002, speed: 0.5, opacity: 0.12 },
-        { y: canvas.height * 0.85, amplitude: 20, frequency: 0.005, speed: 0.35, opacity: 0.15 },
+        { y: height * 0.25, amplitude: 30, frequency: 0.003, speed: 0.4, opacity: 0.18 },
+        { y: height * 0.45, amplitude: 25, frequency: 0.004, speed: 0.3, opacity: 0.15 },
+        { y: height * 0.65, amplitude: 35, frequency: 0.002, speed: 0.5, opacity: 0.12 },
+        { y: height * 0.85, amplitude: 20, frequency: 0.005, speed: 0.35, opacity: 0.15 },
       ]
 
       waveConfigs.forEach((wave) => {
         ctx.beginPath()
         ctx.strokeStyle = `rgba(45, 212, 191, ${wave.opacity})`
         ctx.lineWidth = 1.5
-        for (let x = 0; x < canvas.width; x += 3) {
+        for (let x = 0; x < width; x += 3) {
           const y = wave.y + Math.sin(x * wave.frequency + time * wave.speed) * wave.amplitude
           if (x === 0) {
             ctx.moveTo(x, y)
@@ -159,19 +190,19 @@ export function AnimatedBackground() {
 
       // Very subtle center glow
       const centerGlow = ctx.createRadialGradient(
-        canvas.width * 0.5, canvas.height * 0.4, 0,
-        canvas.width * 0.5, canvas.height * 0.4, canvas.width * 0.5
+        width * 0.5, height * 0.4, 0,
+        width * 0.5, height * 0.4, width * 0.5
       )
       centerGlow.addColorStop(0, "rgba(45, 212, 191, 0.12)")
       centerGlow.addColorStop(0.5, "rgba(45, 212, 191, 0.05)")
       centerGlow.addColorStop(1, "rgba(45, 212, 191, 0)")
       ctx.fillStyle = centerGlow
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.fillRect(0, 0, width, height)
 
       // Slow pulsing concentric rings - 2 sources
       const ringSources = [
-        { x: canvas.width * 0.2, y: canvas.height * 0.3 },
-        { x: canvas.width * 0.8, y: canvas.height * 0.6 },
+        { x: width * 0.2, y: height * 0.3 },
+        { x: width * 0.8, y: height * 0.6 },
       ]
 
       ringSources.forEach((source, sourceIndex) => {
@@ -236,7 +267,7 @@ export function AnimatedBackground() {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 pointer-events-none"
+      className="fixed inset-0 pointer-events-none h-full w-full"
       style={{ zIndex: 0 }}
     />
   )
