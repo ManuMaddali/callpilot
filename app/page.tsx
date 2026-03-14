@@ -10,7 +10,7 @@ import { FooterCTA } from "@/components/landing/footer-cta"
 
 export default function LandingPage() {
   return (
-    <main className="min-h-screen text-foreground overflow-x-hidden relative">
+    <main className="min-h-screen text-foreground overflow-x-hidden relative isolate">
       <AnimatedBackground />
       <div className="relative z-10">
         <Header />
