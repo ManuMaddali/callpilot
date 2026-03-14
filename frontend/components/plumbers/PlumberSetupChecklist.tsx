@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+
 type ChecklistItem = {
   id: string;
   label: string;
@@ -52,17 +54,17 @@ export default function PlumberSetupChecklist({ items = defaultItems }: PlumberS
   }
 
   return (
-    <div className="rounded-3xl border border-border bg-surface p-5 shadow-soft-lg space-y-4">
+    <div className="rounded-xl border border-border bg-card p-5 space-y-4">
       <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Setup checklist</p>
-        <h3 className="text-lg font-semibold text-text">Finish your call setup</h3>
-        <p className="text-sm text-muted">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Setup checklist</p>
+        <h3 className="text-lg font-semibold text-foreground">Finish your call setup</h3>
+        <p className="text-sm text-muted-foreground">
           {completedCount} of {totalCount} steps completed
         </p>
       </div>
-      <button type="button" className="secondary w-full">
+      <Button variant="outline" className="w-full">
         Finish setup
-      </button>
+      </Button>
     </div>
   );
 }
