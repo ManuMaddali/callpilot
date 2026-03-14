@@ -53,11 +53,11 @@ export function AnimatedBackground() {
       elements = positions.map((pos, i) => ({
         baseX: pos.x * width,
         baseY: pos.y * height,
-        size: 18 + (i % 4) * 2,
+        size: 20 + (i % 4) * 2,
         rotation: i * 0.4,
         floatOffset: i * 0.9,
         type: ["phone", "wave", "ring", "signal"][i % 4] as FloatingElement["type"],
-        opacity: 0.45 + (i % 3) * 0.08,
+        opacity: 0.6 + (i % 3) * 0.08,
       }))
     }
 
@@ -136,6 +136,7 @@ export function AnimatedBackground() {
     const animate = () => {
       const renderWidth = width
       const renderHeight = height
+      ctx.globalAlpha = 1
 
       // Clear with dark background
       const gradient = ctx.createLinearGradient(0, 0, 0, renderHeight)
@@ -145,8 +146,8 @@ export function AnimatedBackground() {
       ctx.fillRect(0, 0, renderWidth, renderHeight)
 
       // Subtle grid pattern
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)"
-      ctx.lineWidth = 1
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.18)"
+      ctx.lineWidth = 1.1
       const gridSize = 60
       for (let x = 0; x < renderWidth; x += gridSize) {
         ctx.beginPath()
@@ -163,18 +164,19 @@ export function AnimatedBackground() {
 
       // Slow sine wave lines
       const waveConfigs = [
-        { y: renderHeight * 0.25, amplitude: 32, frequency: 0.003, speed: 0.4, opacity: 0.22 },
-        { y: renderHeight * 0.45, amplitude: 26, frequency: 0.004, speed: 0.3, opacity: 0.2 },
-        { y: renderHeight * 0.65, amplitude: 36, frequency: 0.002, speed: 0.5, opacity: 0.18 },
-        { y: renderHeight * 0.85, amplitude: 22, frequency: 0.005, speed: 0.35, opacity: 0.2 },
+        { y: renderHeight * 0.25, amplitude: 34, frequency: 0.003, speed: 0.4, opacity: 0.3 },
+        { y: renderHeight * 0.45, amplitude: 28, frequency: 0.004, speed: 0.3, opacity: 0.26 },
+        { y: renderHeight * 0.65, amplitude: 38, frequency: 0.002, speed: 0.5, opacity: 0.24 },
+        { y: renderHeight * 0.85, amplitude: 24, frequency: 0.005, speed: 0.35, opacity: 0.26 },
       ]
 
       ctx.save()
       ctx.globalCompositeOperation = "screen"
+      ctx.lineCap = "round"
       waveConfigs.forEach((wave) => {
         ctx.beginPath()
         ctx.strokeStyle = `rgba(45, 212, 191, ${wave.opacity})`
-        ctx.lineWidth = 1.6
+        ctx.lineWidth = 2
         for (let x = 0; x < renderWidth; x += 3) {
           const y = wave.y + Math.sin(x * wave.frequency + time * wave.speed) * wave.amplitude
           if (x === 0) {
@@ -192,8 +194,8 @@ export function AnimatedBackground() {
         renderWidth * 0.5, renderHeight * 0.4, 0,
         renderWidth * 0.5, renderHeight * 0.4, renderWidth * 0.55
       )
-      centerGlow.addColorStop(0, "rgba(45, 212, 191, 0.18)")
-      centerGlow.addColorStop(0.5, "rgba(45, 212, 191, 0.08)")
+      centerGlow.addColorStop(0, "rgba(45, 212, 191, 0.26)")
+      centerGlow.addColorStop(0.5, "rgba(45, 212, 191, 0.12)")
       centerGlow.addColorStop(1, "rgba(45, 212, 191, 0)")
       ctx.fillStyle = centerGlow
       ctx.fillRect(0, 0, renderWidth, renderHeight)
@@ -209,15 +211,15 @@ export function AnimatedBackground() {
       ringSources.forEach((source, sourceIndex) => {
         // 4 rings per source, expanding slowly
         for (let i = 0; i < 4; i++) {
-          const maxRadius = 280
+          const maxRadius = 300
           const phase = (time * 0.3 + i * 0.25 + sourceIndex * 0.5) % 1
           const radius = phase * maxRadius
-          const opacity = (1 - phase) * 0.45 // Fade out as it expands
+          const opacity = (1 - phase) * 0.6 // Fade out as it expands
 
           ctx.beginPath()
           ctx.arc(source.x, source.y, radius, 0, Math.PI * 2)
           ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
-          ctx.lineWidth = 1.2
+          ctx.lineWidth = 1.6
           ctx.stroke()
         }
       })
