@@ -1,279 +1,243 @@
-"use client";
+"use client"
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react"
 
-type WaveConfig = {
-  yRatio: number;
-  amplitude: number;
-  frequency: number;
-  speed: number;
-  opacity: number;
-};
-
-type IconConfig = {
-  type: "phone" | "wave" | "ring" | "signal";
-  xRatio: number;
-  yRatio: number;
-  size: number;
-  floatRange: number;
-  opacity: number;
-  phase: number;
-};
-
-const GRID_SPACING = 60;
-const MAX_RING_RADIUS = 250;
-
-const waves: WaveConfig[] = [
-  { yRatio: 0.25, amplitude: 22, frequency: 1.1, speed: 0.3, opacity: 0.12 },
-  { yRatio: 0.45, amplitude: 28, frequency: 1.35, speed: 0.36, opacity: 0.14 },
-  { yRatio: 0.65, amplitude: 24, frequency: 1.2, speed: 0.42, opacity: 0.16 },
-  { yRatio: 0.85, amplitude: 32, frequency: 1.5, speed: 0.5, opacity: 0.18 },
-];
-
-const ringSources = [
-  { xRatio: 0.2, yRatio: 0.3 },
-  { xRatio: 0.8, yRatio: 0.6 },
-];
-
-const floatingIcons: IconConfig[] = [
-  { type: "phone", xRatio: 0.12, yRatio: 0.18, size: 18, floatRange: 18, opacity: 0.55, phase: 0.4 },
-  { type: "wave", xRatio: 0.88, yRatio: 0.16, size: 20, floatRange: 16, opacity: 0.45, phase: 1.2 },
-  { type: "ring", xRatio: 0.06, yRatio: 0.55, size: 18, floatRange: 15, opacity: 0.5, phase: 2.0 },
-  { type: "signal", xRatio: 0.94, yRatio: 0.5, size: 18, floatRange: 17, opacity: 0.6, phase: 0.8 },
-  { type: "phone", xRatio: 0.18, yRatio: 0.86, size: 16, floatRange: 15, opacity: 0.5, phase: 1.6 },
-  { type: "wave", xRatio: 0.82, yRatio: 0.84, size: 20, floatRange: 18, opacity: 0.45, phase: 2.4 },
-  { type: "ring", xRatio: 0.5, yRatio: 0.08, size: 16, floatRange: 15, opacity: 0.4, phase: 0.2 },
-  { type: "signal", xRatio: 0.42, yRatio: 0.92, size: 18, floatRange: 16, opacity: 0.55, phase: 2.8 },
-];
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-) {
-  const r = Math.min(radius, width / 2, height / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + width - r, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-  ctx.lineTo(x + width, y + height - r);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  ctx.lineTo(x + r, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function drawPhoneIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  const width = size * 0.55;
-  const height = size;
-  const radius = 3;
-  ctx.save();
-  ctx.translate(x - width / 2, y - height / 2);
-  drawRoundedRect(ctx, 0, 0, width, height, radius);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(width / 2, height - 3.5, 1.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawWaveIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  const length = size;
-  const amplitude = size * 0.18;
-  ctx.save();
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i += 1) {
-    const progress = i / 24;
-    const offsetX = (progress - 0.5) * length;
-    const offsetY = Math.sin(progress * Math.PI * 2) * amplitude;
-    if (i === 0) {
-      ctx.moveTo(x + offsetX, y + offsetY);
-    } else {
-      ctx.lineTo(x + offsetX, y + offsetY);
-    }
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawRingIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x, y, size * 0.35, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(x, y, size * 0.18, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawSignalIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  const barWidth = size * 0.12;
-  const gap = size * 0.08;
-  const baseHeight = size * 0.25;
-  ctx.save();
-  ctx.lineCap = "round";
-  for (let i = 0; i < 4; i += 1) {
-    const height = baseHeight + i * size * 0.16;
-    const offsetX = x + (i - 1.5) * (barWidth + gap);
-    ctx.beginPath();
-    ctx.moveTo(offsetX, y + height / 2);
-    ctx.lineTo(offsetX, y - height / 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-export default function AnimatedBackground() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+export function AnimatedBackground() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const canvas = canvasRef.current
+    if (!canvas) return
 
-    let frameId = 0;
-    let time = 0;
-    let width = 0;
-    let height = 0;
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+
+    let animationFrameId: number
+    let time = 0
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
+      canvas.width = window.innerWidth
+      canvas.height = window.innerHeight
+    }
 
-    const drawGrid = () => {
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += GRID_SPACING) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-      }
-      for (let y = 0; y <= height; y += GRID_SPACING) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-      }
-      ctx.stroke();
-    };
+    resize()
+    window.addEventListener("resize", resize)
 
-    const drawWaves = () => {
-      waves.forEach((wave) => {
-        const yBase = height * wave.yRatio;
-        ctx.beginPath();
-        for (let x = 0; x <= width; x += 6) {
-          const progress = (x / width) * Math.PI * 2 * wave.frequency;
-          const y = yBase + Math.sin(progress + time * wave.speed) * wave.amplitude;
+    // Sparse floating elements - like Maven but phone/voice themed
+    const elements: {
+      x: number
+      y: number
+      baseX: number
+      baseY: number
+      size: number
+      rotation: number
+      floatOffset: number
+      type: "phone" | "wave" | "ring" | "signal"
+      opacity: number
+    }[] = []
+
+    // Only 8-10 sparse elements
+    const positions = [
+      { x: 0.12, y: 0.25 },
+      { x: 0.88, y: 0.18 },
+      { x: 0.08, y: 0.65 },
+      { x: 0.92, y: 0.55 },
+      { x: 0.75, y: 0.82 },
+      { x: 0.25, y: 0.85 },
+      { x: 0.5, y: 0.12 },
+      { x: 0.65, y: 0.45 },
+    ]
+
+    positions.forEach((pos, i) => {
+      elements.push({
+        x: pos.x * window.innerWidth,
+        y: pos.y * window.innerHeight,
+        baseX: pos.x * window.innerWidth,
+        baseY: pos.y * window.innerHeight,
+        size: 16 + Math.random() * 12,
+        rotation: Math.random() * Math.PI * 2,
+        floatOffset: Math.random() * Math.PI * 2,
+        type: ["phone", "wave", "ring", "signal"][i % 4] as "phone" | "wave" | "ring" | "signal",
+        opacity: 0.25 + Math.random() * 0.2,
+      })
+    })
+
+    // Draw phone icon
+    const drawPhone = (x: number, y: number, size: number, opacity: number) => {
+      ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.roundRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.roundRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
+      ctx.stroke()
+    }
+
+    // Draw wave icon
+    const drawWave = (x: number, y: number, size: number, opacity: number) => {
+      ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x - size * 0.4, y)
+      ctx.quadraticCurveTo(x - size * 0.2, y - size * 0.3, x, y)
+      ctx.quadraticCurveTo(x + size * 0.2, y + size * 0.3, x + size * 0.4, y)
+      ctx.stroke()
+    }
+
+    // Draw ring/ripple icon
+    const drawRing = (x: number, y: number, size: number, opacity: number) => {
+      ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.arc(x, y, size * 0.25, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(x, y, size * 0.45, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+
+    // Draw signal bars icon
+    const drawSignal = (x: number, y: number, size: number, opacity: number) => {
+      ctx.fillStyle = `rgba(45, 212, 191, ${opacity})`
+      const barWidth = size * 0.15
+      const gap = size * 0.08
+      for (let i = 0; i < 3; i++) {
+        const barHeight = size * (0.3 + i * 0.25)
+        const barX = x - size * 0.3 + i * (barWidth + gap)
+        ctx.fillRect(barX, y + size * 0.4 - barHeight, barWidth, barHeight)
+      }
+    }
+
+    const animate = () => {
+      // Clear with dark background
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height)
+      gradient.addColorStop(0, "rgb(10, 14, 23)")
+      gradient.addColorStop(1, "rgb(8, 11, 18)")
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+      // Subtle grid pattern
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)"
+      ctx.lineWidth = 1
+      const gridSize = 60
+      for (let x = 0; x < canvas.width; x += gridSize) {
+        ctx.beginPath()
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, canvas.height)
+        ctx.stroke()
+      }
+      for (let y = 0; y < canvas.height; y += gridSize) {
+        ctx.beginPath()
+        ctx.moveTo(0, y)
+        ctx.lineTo(canvas.width, y)
+        ctx.stroke()
+      }
+
+      // Slow sine wave lines
+      const waveConfigs = [
+        { y: canvas.height * 0.25, amplitude: 30, frequency: 0.003, speed: 0.4, opacity: 0.18 },
+        { y: canvas.height * 0.45, amplitude: 25, frequency: 0.004, speed: 0.3, opacity: 0.15 },
+        { y: canvas.height * 0.65, amplitude: 35, frequency: 0.002, speed: 0.5, opacity: 0.12 },
+        { y: canvas.height * 0.85, amplitude: 20, frequency: 0.005, speed: 0.35, opacity: 0.15 },
+      ]
+
+      waveConfigs.forEach((wave) => {
+        ctx.beginPath()
+        ctx.strokeStyle = `rgba(45, 212, 191, ${wave.opacity})`
+        ctx.lineWidth = 1.5
+        for (let x = 0; x < canvas.width; x += 3) {
+          const y = wave.y + Math.sin(x * wave.frequency + time * wave.speed) * wave.amplitude
           if (x === 0) {
-            ctx.moveTo(x, y);
+            ctx.moveTo(x, y)
           } else {
-            ctx.lineTo(x, y);
+            ctx.lineTo(x, y)
           }
         }
-        ctx.strokeStyle = `rgba(45, 212, 191, ${wave.opacity})`;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      });
-    };
+        ctx.stroke()
+      })
 
-    const drawCenterGlow = () => {
-      const glowRadius = Math.max(width, height) * 0.6;
-      const gradient = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, glowRadius);
-      gradient.addColorStop(0, "rgba(45, 212, 191, 0.12)");
-      gradient.addColorStop(1, "rgba(45, 212, 191, 0)");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, height);
-    };
+      // Very subtle center glow
+      const centerGlow = ctx.createRadialGradient(
+        canvas.width * 0.5, canvas.height * 0.4, 0,
+        canvas.width * 0.5, canvas.height * 0.4, canvas.width * 0.5
+      )
+      centerGlow.addColorStop(0, "rgba(45, 212, 191, 0.12)")
+      centerGlow.addColorStop(0.5, "rgba(45, 212, 191, 0.05)")
+      centerGlow.addColorStop(1, "rgba(45, 212, 191, 0)")
+      ctx.fillStyle = centerGlow
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-    const drawRings = () => {
-      ringSources.forEach((source) => {
-        const centerX = width * source.xRatio;
-        const centerY = height * source.yRatio;
-        for (let i = 0; i < 4; i += 1) {
-          const phase = (time * 0.3 + i / 4) % 1;
-          const radius = phase * MAX_RING_RADIUS;
-          const alpha = 0.35 * (1 - phase);
-          ctx.beginPath();
-          ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(45, 212, 191, ${alpha})`;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+      // Slow pulsing concentric rings - 2 sources
+      const ringSources = [
+        { x: canvas.width * 0.2, y: canvas.height * 0.3 },
+        { x: canvas.width * 0.8, y: canvas.height * 0.6 },
+      ]
+
+      ringSources.forEach((source, sourceIndex) => {
+        // 4 rings per source, expanding slowly
+        for (let i = 0; i < 4; i++) {
+          const maxRadius = 250
+          const phase = (time * 0.3 + i * 0.25 + sourceIndex * 0.5) % 1
+          const radius = phase * maxRadius
+          const opacity = (1 - phase) * 0.35 // Fade out as it expands
+
+          ctx.beginPath()
+          ctx.arc(source.x, source.y, radius, 0, Math.PI * 2)
+          ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
+          ctx.lineWidth = 1
+          ctx.stroke()
         }
-      });
-    };
+      })
 
-    const drawIcons = () => {
-      floatingIcons.forEach((icon) => {
-        const x = width * icon.xRatio;
-        const y = height * icon.yRatio + Math.sin(time + icon.phase) * icon.floatRange;
-        ctx.strokeStyle = `rgba(45, 212, 191, ${icon.opacity})`;
-        ctx.lineWidth = 1.4;
-        ctx.lineJoin = "round";
-        switch (icon.type) {
+      // Draw floating elements with slow, gentle motion
+      elements.forEach((el) => {
+        // Very slow floating - like Maven
+        const floatX = Math.sin(time * 0.2 + el.floatOffset) * 15
+        const floatY = Math.cos(time * 0.15 + el.floatOffset * 1.3) * 12
+        
+        const x = el.baseX + floatX
+        const y = el.baseY + floatY
+
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(el.rotation + time * 0.02) // Very slow rotation
+
+        switch (el.type) {
           case "phone":
-            drawPhoneIcon(ctx, x, y, icon.size);
-            break;
+            drawPhone(0, 0, el.size, el.opacity)
+            break
           case "wave":
-            drawWaveIcon(ctx, x, y, icon.size);
-            break;
+            drawWave(0, 0, el.size, el.opacity)
+            break
           case "ring":
-            drawRingIcon(ctx, x, y, icon.size);
-            break;
+            drawRing(0, 0, el.size, el.opacity)
+            break
           case "signal":
-            drawSignalIcon(ctx, x, y, icon.size);
-            break;
-          default:
-            break;
+            drawSignal(0, 0, el.size, el.opacity)
+            break
         }
-      });
-    };
 
-    const render = () => {
-      ctx.clearRect(0, 0, width, height);
-      const background = ctx.createLinearGradient(0, 0, 0, height);
-      background.addColorStop(0, "hsl(222 47% 8%)");
-      background.addColorStop(1, "hsl(222 47% 6%)");
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, width, height);
+        ctx.restore()
+      })
 
-      drawGrid();
-      drawWaves();
-      drawCenterGlow();
-      drawRings();
-      drawIcons();
+      time += 0.008 // Slow speed like Maven
+      animationFrameId = requestAnimationFrame(animate)
+    }
 
-      time += 0.008;
-      frameId = window.requestAnimationFrame(render);
-    };
-
-    resize();
-    render();
-    window.addEventListener("resize", resize);
+    animate()
 
     return () => {
-      window.removeEventListener("resize", resize);
-      window.cancelAnimationFrame(frameId);
-    };
-  }, []);
+      window.removeEventListener("resize", resize)
+      cancelAnimationFrame(animationFrameId)
+    }
+  }, [])
 
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none fixed inset-0 h-full w-full"
+      className="fixed inset-0 pointer-events-none"
       style={{ zIndex: -1 }}
-      aria-hidden="true"
     />
-  );
+  )
 }
