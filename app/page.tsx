@@ -12,20 +12,22 @@ export default function LandingPage() {
   return (
     <main className="min-h-screen text-foreground overflow-x-hidden relative">
       <AnimatedBackground />
-      <Header />
-      <section id="features">
-        <ProblemSection />
-      </section>
-      <DemoSection />
-      <SMSPreview />
-      <HowItWorks />
-      <section id="pricing">
-        <PricingSection />
-      </section>
-      <section id="faq">
-        <FAQSection />
-      </section>
-      <FooterCTA />
+      <div className="relative z-10">
+        <Header />
+        <section id="features">
+          <ProblemSection />
+        </section>
+        <DemoSection />
+        <SMSPreview />
+        <HowItWorks />
+        <section id="pricing">
+          <PricingSection />
+        </section>
+        <section id="faq">
+          <FAQSection />
+        </section>
+        <FooterCTA />
+      </div>
     </main>
   )
 }

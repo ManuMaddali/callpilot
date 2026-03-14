@@ -2,6 +2,16 @@
 
 import { useEffect, useRef } from "react"
 
+type FloatingElement = {
+  baseX: number
+  baseY: number
+  size: number
+  rotation: number
+  floatOffset: number
+  type: "phone" | "wave" | "ring" | "signal"
+  opacity: number
+}
+
 export function AnimatedBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -14,29 +24,9 @@ export function AnimatedBackground() {
 
     let animationFrameId: number
     let time = 0
+    let width = 0
+    let height = 0
 
-    const resize = () => {
-      canvas.width = window.innerWidth
-      canvas.height = window.innerHeight
-    }
-
-    resize()
-    window.addEventListener("resize", resize)
-
-    // Sparse floating elements - like Maven but phone/voice themed
-    const elements: {
-      x: number
-      y: number
-      baseX: number
-      baseY: number
-      size: number
-      rotation: number
-      floatOffset: number
-      type: "phone" | "wave" | "ring" | "signal"
-      opacity: number
-    }[] = []
-
-    // Only 8-10 sparse elements
     const positions = [
       { x: 0.12, y: 0.25 },
       { x: 0.88, y: 0.18 },
@@ -48,30 +38,64 @@ export function AnimatedBackground() {
       { x: 0.65, y: 0.45 },
     ]
 
-    positions.forEach((pos, i) => {
-      elements.push({
-        x: pos.x * window.innerWidth,
-        y: pos.y * window.innerHeight,
-        baseX: pos.x * window.innerWidth,
-        baseY: pos.y * window.innerHeight,
-        size: 16 + Math.random() * 12,
-        rotation: Math.random() * Math.PI * 2,
-        floatOffset: Math.random() * Math.PI * 2,
-        type: ["phone", "wave", "ring", "signal"][i % 4] as "phone" | "wave" | "ring" | "signal",
-        opacity: 0.25 + Math.random() * 0.2,
-      })
-    })
+    let elements: FloatingElement[] = []
+
+    const resize = () => {
+      width = window.innerWidth
+      height = window.innerHeight
+      const dpr = window.devicePixelRatio || 1
+      canvas.width = width * dpr
+      canvas.height = height * dpr
+      canvas.style.width = `${width}px`
+      canvas.style.height = `${height}px`
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+      elements = positions.map((pos, i) => ({
+        baseX: pos.x * width,
+        baseY: pos.y * height,
+        size: 18 + (i % 4) * 2,
+        rotation: i * 0.4,
+        floatOffset: i * 0.9,
+        type: ["phone", "wave", "ring", "signal"][i % 4] as FloatingElement["type"],
+        opacity: 0.35 + (i % 3) * 0.08,
+      }))
+    }
+
+    resize()
+    window.addEventListener("resize", resize)
+
+    const drawRoundedRect = (x: number, y: number, w: number, h: number, r: number) => {
+      const radius = Math.min(r, w / 2, h / 2)
+      ctx.beginPath()
+      ctx.moveTo(x + radius, y)
+      ctx.lineTo(x + w - radius, y)
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius)
+      ctx.lineTo(x + w, y + h - radius)
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h)
+      ctx.lineTo(x + radius, y + h)
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius)
+      ctx.lineTo(x, y + radius)
+      ctx.quadraticCurveTo(x, y, x + radius, y)
+      ctx.closePath()
+    }
 
     // Draw phone icon
     const drawPhone = (x: number, y: number, size: number, opacity: number) => {
       ctx.strokeStyle = `rgba(45, 212, 191, ${opacity})`
       ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.roundRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.roundRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
-      ctx.stroke()
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath()
+        ctx.roundRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.roundRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
+        ctx.stroke()
+      } else {
+        drawRoundedRect(x - size * 0.35, y - size * 0.5, size * 0.7, size, 4)
+        ctx.stroke()
+        drawRoundedRect(x - size * 0.25, y - size * 0.35, size * 0.5, size * 0.55, 2)
+        ctx.stroke()
+      }
     }
 
     // Draw wave icon
@@ -236,8 +260,9 @@ export function AnimatedBackground() {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 pointer-events-none"
-      style={{ zIndex: -1 }}
+      className="fixed inset-0 pointer-events-none h-full w-full"
+      style={{ zIndex: 0 }}
+      aria-hidden="true"
     />
   )
 }
