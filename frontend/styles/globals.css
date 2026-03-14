@@ -81,6 +81,7 @@ html[data-plumber-theme="dark"] .plumber-theme {
   --primary-foreground: 230 30% 10%;
   --secondary: 230 22% 16%;
   --secondary-foreground: 0 0% 96%;
+  --muted: 230 20% 18%;
   --muted-foreground: 0 0% 55%;
   --accent-foreground: 230 30% 10%;
   --destructive: 15 70% 50%;
@@ -220,11 +221,11 @@ a {
   @apply inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent;
 }
 
-button {
+button:not([data-slot="button"]) {
   @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent bg-accent px-4 py-2 text-sm font-medium text-white shadow-soft transition-colors hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
 }
 
-button:disabled {
+button:not([data-slot="button"]):disabled {
   @apply cursor-not-allowed border-border bg-border text-muted;
 }
 
@@ -240,12 +241,12 @@ label {
   @apply mb-1 block text-sm font-semibold text-text;
 }
 
-input,
-textarea {
+input:not([data-slot="input"]),
+textarea:not([data-slot="input"]) {
   @apply mb-4 w-full rounded-xl border border-border bg-surface px-4 py-3 text-base text-text shadow-inset transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent;
 }
 
-select {
+select:not([data-slot="input"]) {
   @apply w-full rounded-xl border border-border bg-surface px-4 py-3 text-base text-text shadow-inset transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent;
 }
 

@@ -1,10 +1,17 @@
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
+import { Clock, Info, MessageSquare, Phone } from "lucide-react";
 
-import { withProtectedPage } from "../../../components/ProtectedRoute";
-import PlumberLayout from "../../../components/plumbers/PlumberLayout";
-import { ApiError, useApi } from "../../../hooks/useApi";
-import type { PhoneAgentConfig } from "../../../types/phone";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { withProtectedPage } from "@/components/ProtectedRoute";
+import PlumberLayout from "@/components/plumbers/PlumberLayout";
+import { ApiError, useApi } from "@/hooks/useApi";
+import type { PhoneAgentConfig } from "@/types/phone";
 
 const COMMON_TIMEZONES = [
   "America/New_York",
@@ -346,220 +353,361 @@ function PlumberSettingsPage() {
   })();
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
+    <TooltipProvider>
+      <div className="space-y-8">
         <div>
-          <h2 className="text-lg font-semibold text-text">Phone number routing</h2>
-          <p className="text-sm text-muted">
-            Map your Twilio AI number to this account and choose where call summaries get texted.
-          </p>
+          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">CALLPILOT DASHBOARD</p>
+          <h1 className="text-2xl font-semibold text-foreground">Settings</h1>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label htmlFor="twilioAiNumber">Twilio AI phone number</label>
-            <input
-              id="twilioAiNumber"
-              type="text"
-              value={twilioNumberInput}
-              onChange={(event) => setTwilioNumberInput(event.target.value)}
-              placeholder="+15551234567"
-              disabled={routingSaving}
-            />
-            <p className="mt-1 text-xs text-muted">
-              This must match the Twilio number that points its webhook to your backend.
-            </p>
-          </div>
-          <div>
-            <label htmlFor="ownerSmsNumber">Owner / on-call SMS number</label>
-            <input
-              id="ownerSmsNumber"
-              type="text"
-              value={ownerSmsNumberInput}
-              onChange={(event) => setOwnerSmsNumberInput(event.target.value)}
-              placeholder="+15551234567"
-              disabled={routingSaving}
-            />
-            <p className="mt-1 text-xs text-muted">We send call summaries + missed-call alerts here.</p>
-          </div>
-        </div>
-        {routingMessage ? <p className="text-xs text-muted">{routingMessage}</p> : null}
-        <button
-          type="button"
-          className="secondary w-full"
-          onClick={() => void handleSaveRouting()}
-          disabled={routingSaving}
-        >
-          {routingSaving ? "Saving..." : "Save routing settings"}
-        </button>
-      </section>
 
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">Phone agent activation</h2>
-          <p className="text-sm text-muted">
-            Control when the AI answers calls. Test mode answers only the numbers you list.
-          </p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {[
-            { value: "paused", label: "Paused", description: "AI won’t answer calls." },
-            { value: "test", label: "Test", description: "AI answers only allowlisted numbers." },
-            { value: "active", label: "Active", description: "AI answers all callers." },
-          ].map((option) => (
-            <label key={option.value} className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-text">{option.label}</span>
-                <input
-                  type="radio"
-                  name="activationStatus"
-                  value={option.value}
-                  checked={activationStatus === option.value}
-                  onChange={() => setActivationStatus(option.value as "paused" | "test" | "active")}
-                  disabled={activationSaving}
-                  className="h-4 w-4 border-border bg-surface"
+        <Card className="bg-card border-border">
+          <CardHeader>
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Phone className="h-4 w-4 text-primary" />
+              Phone number routing
+            </CardTitle>
+            <CardDescription>
+              Map your Twilio AI number to this account and choose where call summaries get texted.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-sm font-medium text-foreground" htmlFor="twilioAiNumber">
+                    Twilio AI phone number
+                  </label>
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      <p>
+                        The phone number provisioned in Twilio that CallPilot uses to answer calls. This number should be
+                        configured in your Twilio console to point to our webhook.
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <Input
+                  id="twilioAiNumber"
+                  value={twilioNumberInput}
+                  onChange={(event) => setTwilioNumberInput(event.target.value)}
+                  className="bg-input border-border font-mono"
+                  placeholder="+15551234567"
+                  disabled={routingSaving}
                 />
+                <p className="text-xs text-muted-foreground">
+                  This must match the Twilio number that points its webhook to your backend.
+                </p>
               </div>
-              <p className="text-xs text-muted">{option.description}</p>
-            </label>
-          ))}
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label htmlFor="testAllowlist">Test allowlist (comma separated)</label>
-            <input
-              id="testAllowlist"
-              type="text"
-              value={testAllowlistInput}
-              onChange={(event) => setTestAllowlistInput(event.target.value)}
-              placeholder="+15551234567, +15559876543"
-              disabled={activationSaving}
-            />
-          </div>
-          <div>
-            <label htmlFor="forwardToNumber">Forward-to number (optional)</label>
-            <input
-              id="forwardToNumber"
-              type="text"
-              value={forwardToNumber}
-              onChange={(event) => setForwardToNumber(event.target.value)}
-              placeholder="+15551234567"
-              disabled={activationSaving}
-            />
-          </div>
-        </div>
-        {activationMessage ? <p className="text-xs text-muted">{activationMessage}</p> : null}
-        <button type="button" className="secondary w-full" onClick={() => void handleSaveActivation()} disabled={activationSaving}>
-          {activationSaving ? "Saving..." : "Save activation settings"}
-        </button>
-      </section>
 
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">Coverage hours</h2>
-          <p className="text-sm text-muted">
-            Used to label after-hours calls and drive your after-hours dashboard.
-          </p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div>
-            <label htmlFor="coverageStart">Opening time</label>
-            <input
-              id="coverageStart"
-              type="time"
-              value={coverageHours.start}
-              onChange={(event) => setCoverageHours((prev) => ({ ...prev, start: event.target.value }))}
-              disabled={hoursSaving}
-            />
-          </div>
-          <div>
-            <label htmlFor="coverageEnd">Closing time</label>
-            <input
-              id="coverageEnd"
-              type="time"
-              value={coverageHours.end}
-              onChange={(event) => setCoverageHours((prev) => ({ ...prev, end: event.target.value }))}
-              disabled={hoursSaving}
-            />
-          </div>
-          <div>
-            <label htmlFor="coverageTimezone">Timezone</label>
-            <select
-              id="coverageTimezone"
-              value={timeZone}
-              onChange={(event) => setTimeZone(event.target.value)}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-sm font-medium text-foreground" htmlFor="ownerSmsNumber">
+                    Owner / on-call SMS number
+                  </label>
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      <p>Your personal or on-call mobile number where you want to receive SMS notifications.</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <Input
+                  id="ownerSmsNumber"
+                  value={ownerSmsNumberInput}
+                  onChange={(event) => setOwnerSmsNumberInput(event.target.value)}
+                  className="bg-input border-border font-mono"
+                  placeholder="+15551234567"
+                  disabled={routingSaving}
+                />
+                <p className="text-xs text-muted-foreground">We send call summaries + missed-call alerts here.</p>
+              </div>
+            </div>
+
+            {routingMessage ? <p className="text-xs text-muted-foreground">{routingMessage}</p> : null}
+
+            <Button
+              className="w-full bg-muted hover:bg-muted/80 text-foreground"
+              onClick={() => void handleSaveRouting()}
+              disabled={routingSaving}
+            >
+              {routingSaving ? "Saving..." : "Save routing settings"}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader>
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Phone className="h-4 w-4 text-primary" />
+              Phone agent activation
+            </CardTitle>
+            <CardDescription>Control when the AI answers calls. Test mode answers only the numbers you list.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { value: "paused", label: "Paused", description: "AI won’t answer calls." },
+                { value: "test", label: "Test", description: "AI answers only allowlisted numbers." },
+                { value: "active", label: "Active", description: "AI answers all callers." },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-slot="button"
+                  onClick={() => setActivationStatus(option.value as "paused" | "test" | "active")}
+                  disabled={activationSaving}
+                  className={`relative p-4 rounded-lg border text-left transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
+                    activationStatus === option.value
+                      ? "border-primary bg-primary/5 ring-1 ring-primary"
+                      : "border-border bg-card hover:border-muted-foreground/30"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-medium text-foreground">{option.label}</span>
+                    <div
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                        activationStatus === option.value ? "border-primary" : "border-muted-foreground/30"
+                      }`}
+                    >
+                      {activationStatus === option.value ? <div className="w-2 h-2 rounded-full bg-primary" /> : null}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{option.description}</p>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-sm font-medium text-foreground" htmlFor="testAllowlist">
+                    Test allowlist (comma separated)
+                  </label>
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      <p>When in Test mode, only calls from these phone numbers will be answered by the AI.</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <Input
+                  id="testAllowlist"
+                  value={testAllowlistInput}
+                  onChange={(event) => setTestAllowlistInput(event.target.value)}
+                  className="bg-input border-border font-mono text-sm"
+                  placeholder="+15551234567, +15559876543"
+                  disabled={activationSaving || activationStatus !== "test"}
+                />
+                <p className="text-xs text-muted-foreground">Only active in Test mode.</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-sm font-medium text-foreground" htmlFor="forwardToNumber">
+                    Forward-to number (optional)
+                  </label>
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      <p>If set, calls will be forwarded to this number after the AI completes intake.</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <Input
+                  id="forwardToNumber"
+                  value={forwardToNumber}
+                  onChange={(event) => setForwardToNumber(event.target.value)}
+                  className="bg-input border-border font-mono"
+                  placeholder="+15551234567"
+                  disabled={activationSaving}
+                />
+                <p className="text-xs text-muted-foreground">Calls transfer here after AI intake completes.</p>
+              </div>
+            </div>
+
+            {activationMessage ? <p className="text-xs text-muted-foreground">{activationMessage}</p> : null}
+
+            <Button
+              className="w-full bg-muted hover:bg-muted/80 text-foreground"
+              onClick={() => void handleSaveActivation()}
+              disabled={activationSaving}
+            >
+              {activationSaving ? "Saving..." : "Save activation settings"}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader>
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Clock className="h-4 w-4 text-primary" />
+              Coverage hours
+            </CardTitle>
+            <CardDescription>Used to label after-hours calls and drive your after-hours dashboard.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground" htmlFor="coverageStart">
+                  Opening time
+                </label>
+                <Input
+                  id="coverageStart"
+                  type="time"
+                  value={coverageHours.start}
+                  onChange={(event) => setCoverageHours((prev) => ({ ...prev, start: event.target.value }))}
+                  className="bg-input border-border"
+                  disabled={hoursSaving}
+                />
+                <p className="text-xs text-muted-foreground">Business hours start at this time.</p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground" htmlFor="coverageEnd">
+                  Closing time
+                </label>
+                <Input
+                  id="coverageEnd"
+                  type="time"
+                  value={coverageHours.end}
+                  onChange={(event) => setCoverageHours((prev) => ({ ...prev, end: event.target.value }))}
+                  className="bg-input border-border"
+                  disabled={hoursSaving}
+                />
+                <p className="text-xs text-muted-foreground">Business hours end at this time.</p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground" htmlFor="coverageTimezone">
+                  Timezone
+                </label>
+                <Select value={timeZone} onValueChange={setTimeZone} disabled={hoursSaving}>
+                  <SelectTrigger id="coverageTimezone" className="bg-input border-border">
+                    <SelectValue placeholder="Select timezone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {timezoneOptions.map((tz) => (
+                      <SelectItem key={tz} value={tz}>
+                        {tz}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">All times use this timezone.</p>
+              </div>
+            </div>
+
+            {hoursMessage ? <p className="text-xs text-muted-foreground">{hoursMessage}</p> : null}
+
+            <Button
+              className="w-full bg-muted hover:bg-muted/80 text-foreground"
+              onClick={() => void handleSaveCoverageHours()}
               disabled={hoursSaving}
             >
-              {timezoneOptions.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        {hoursMessage ? <p className="text-xs text-muted">{hoursMessage}</p> : null}
-        <button type="button" className="secondary w-full" onClick={() => void handleSaveCoverageHours()} disabled={hoursSaving}>
-          {hoursSaving ? "Saving..." : "Save coverage hours"}
-        </button>
-      </section>
+              {hoursSaving ? "Saving..." : "Save coverage hours"}
+            </Button>
+          </CardContent>
+        </Card>
 
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">Owner SMS summaries</h2>
-          <p className="text-sm text-muted">Send an SMS summary after each inbound call.</p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-text">Enable SMS</span>
-              <input
-                type="checkbox"
-                checked={smsSettings.enabled}
-                onChange={(event) =>
-                  setSmsSettings((prev) => ({ ...prev, enabled: event.target.checked }))
-                }
-                className="h-4 w-4 rounded border-border bg-surface"
-              />
+        <Card className="bg-card border-border">
+          <CardHeader>
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-primary" />
+              Owner SMS summaries
+            </CardTitle>
+            <CardDescription>Send an SMS summary after each inbound call.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label
+                className={`relative p-4 rounded-lg border cursor-pointer transition-all ${
+                  smsSettings.enabled ? "border-primary bg-primary/5" : "border-border bg-card hover:border-muted-foreground/30"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-medium text-foreground block">Enable SMS</span>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Send summaries to the owner phone number.
+                    </p>
+                  </div>
+                  <Checkbox
+                    checked={smsSettings.enabled}
+                    onCheckedChange={(checked) =>
+                      setSmsSettings((prev) => ({ ...prev, enabled: Boolean(checked) }))
+                    }
+                    className="mt-0.5"
+                  />
+                </div>
+              </label>
+
+              <label
+                className={`relative p-4 rounded-lg border cursor-pointer transition-all ${
+                  smsSettings.mode === "all" ? "border-primary bg-primary/5" : "border-border bg-card hover:border-muted-foreground/30"
+                } ${smsSettings.enabled ? "" : "opacity-60"}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-medium text-foreground block">Text me after every call</span>
+                    <p className="text-xs text-muted-foreground mt-1">Get a summary for completed calls too.</p>
+                  </div>
+                  <Checkbox
+                    checked={smsSettings.mode === "all"}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSmsSettings((prev) => ({ ...prev, mode: "all" }));
+                      }
+                    }}
+                    className="mt-0.5"
+                    disabled={!smsSettings.enabled}
+                  />
+                </div>
+              </label>
+
+              <label
+                className={`relative p-4 rounded-lg border cursor-pointer transition-all ${
+                  smsSettings.mode === "important_only"
+                    ? "border-primary bg-primary/5"
+                    : "border-border bg-card hover:border-muted-foreground/30"
+                } ${smsSettings.enabled ? "" : "opacity-60"}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-medium text-foreground block">Only emergency / missed</span>
+                    <p className="text-xs text-muted-foreground mt-1">Limit SMS to urgent or missed calls.</p>
+                  </div>
+                  <Checkbox
+                    checked={smsSettings.mode === "important_only"}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setSmsSettings((prev) => ({ ...prev, mode: "important_only" }));
+                      }
+                    }}
+                    className="mt-0.5"
+                    disabled={!smsSettings.enabled}
+                  />
+                </div>
+              </label>
             </div>
-            <p className="text-xs text-muted">Send summaries to the owner phone number.</p>
-          </label>
-          <label className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-text">Text me after every call</span>
-              <input
-                type="checkbox"
-                checked={smsSettings.mode === "all"}
-                onChange={() =>
-                  setSmsSettings((prev) => ({ ...prev, mode: "all" }))
-                }
-                disabled={!smsSettings.enabled}
-                className="h-4 w-4 rounded border-border bg-surface"
-              />
-            </div>
-            <p className="text-xs text-muted">Get a summary for completed calls too.</p>
-          </label>
-          <label className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-text">Only emergency / missed</span>
-              <input
-                type="checkbox"
-                checked={smsSettings.mode === "important_only"}
-                onChange={() =>
-                  setSmsSettings((prev) => ({ ...prev, mode: "important_only" }))
-                }
-                disabled={!smsSettings.enabled}
-                className="h-4 w-4 rounded border-border bg-surface"
-              />
-            </div>
-            <p className="text-xs text-muted">Limit SMS to urgent or missed calls.</p>
-          </label>
-        </div>
-        {smsMessage ? <p className="text-xs text-muted">{smsMessage}</p> : null}
-        <button type="button" className="secondary w-full" onClick={() => void handleSaveSms()}>
-          {smsSaving ? "Saving..." : "Save SMS settings"}
-        </button>
-      </section>
-    </div>
+
+            {smsMessage ? <p className="text-xs text-muted-foreground">{smsMessage}</p> : null}
+
+            <Button className="w-full bg-muted hover:bg-muted/80 text-foreground" onClick={() => void handleSaveSms()}>
+              {smsSaving ? "Saving..." : "Save SMS settings"}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    </TooltipProvider>
   );
 }
 

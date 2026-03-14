@@ -1,13 +1,16 @@
 import type { ReactElement } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import { AlertTriangle, Clock, Phone } from "lucide-react";
 
-import { withProtectedPage } from "../../../components/ProtectedRoute";
-import PlumberLayout from "../../../components/plumbers/PlumberLayout";
-import PlumberStatTile from "../../../components/plumbers/PlumberStatTile";
-import { useApi } from "../../../hooks/useApi";
-import { usePlumberCallsList } from "../../../hooks/usePlumberCalls";
-import type { PhoneAgentConfig } from "../../../types/phone";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { withProtectedPage } from "@/components/ProtectedRoute";
+import PlumberLayout from "@/components/plumbers/PlumberLayout";
+import { useApi } from "@/hooks/useApi";
+import { usePlumberCallsList } from "@/hooks/usePlumberCalls";
+import { cn } from "@/lib/utils";
+import type { PhoneAgentConfig } from "@/types/phone";
 
 function parseTimeParts(value?: string | null): { hours: number; minutes: number } | null {
   if (!value) return null;
@@ -110,65 +113,84 @@ function PlumberAfterHoursPage() {
     return `${opening} - ${closing}${agentConfig?.timezone ? ` (${agentConfig.timezone})` : ""}`;
   }, [agentConfig?.closing_hour, agentConfig?.opening_hour, agentConfig?.timezone]);
 
+  const stats = [
+    { label: "After-hours calls", value: loading ? "—" : String(derivedAfterHoursCalls.length), icon: Phone, tone: "text-primary" },
+    { label: "Emergency calls", value: loading ? "—" : String(emergencyCount), icon: AlertTriangle, tone: "text-amber-400" },
+    { label: "Missed calls", value: loading ? "—" : String(missedCount), icon: Phone, tone: "text-red-400" },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <PlumberStatTile
-          label="After-hours calls"
-          value={loading ? "—" : String(derivedAfterHoursCalls.length)}
-          helper="Last 50 calls"
-        />
-        <PlumberStatTile
-          label="Emergency calls"
-          value={loading ? "—" : String(emergencyCount)}
-          helper="After-hours"
-          tone="warning"
-        />
-        <PlumberStatTile
-          label="Missed calls"
-          value={loading ? "—" : String(missedCount)}
-          helper="After-hours"
-          tone="warning"
-        />
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">After-Hours</h1>
+        <p className="text-muted-foreground mt-1">
+          Configure how CallPilot handles calls outside business hours.
+        </p>
       </div>
 
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-text">After-hours workflow</h2>
-          <p className="text-sm text-muted">AI captures intake and texts the owner summary based on your SMS mode.</p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-            <p className="text-sm font-semibold text-text">Coverage hours</p>
-            <p className="text-xs text-muted">{hoursLabel}</p>
-            <button type="button" className="secondary" onClick={() => void router.push("/plumbers/app/settings")}>
-              View settings
-            </button>
-          </div>
-          <div className="rounded-2xl border border-border bg-surface-alt p-4 space-y-2">
-            <p className="text-sm font-semibold text-text">Owner SMS alerts</p>
-            <p className="text-xs text-muted">Choose SMS for every call, or only emergency / missed calls.</p>
-            <button type="button" className="secondary" onClick={() => void router.push("/plumbers/app/settings")}>
-              Manage SMS alerts
-            </button>
-          </div>
-        </div>
-      </section>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {stats.map((stat) => (
+          <Card key={stat.label} className="bg-card border-border">
+            <CardContent className="p-5">
+              <div className="flex items-start justify-between">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <stat.icon className={cn("h-5 w-5", stat.tone)} />
+                </div>
+              </div>
+              <div className="mt-4">
+                <p className="text-2xl font-semibold text-foreground">{stat.value}</p>
+                <p className="text-sm text-muted-foreground mt-0.5">{stat.label}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
 
-      <section className="rounded-3xl border border-border bg-surface p-6 shadow-soft-lg space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-text">Recent after-hours calls</h2>
-          <span className="app-pill app-pill--accent text-xs">Auto-captured</span>
-        </div>
-        <div className="space-y-3">
+      <Card className="bg-card border-border">
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base font-medium flex items-center gap-2">
+            <Clock className="h-4 w-4 text-primary" />
+            After-hours workflow
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-lg border border-border bg-secondary/40 p-4 space-y-2">
+              <p className="text-sm font-semibold text-foreground">Coverage hours</p>
+              <p className="text-xs text-muted-foreground">{hoursLabel}</p>
+              <Button variant="outline" size="sm" onClick={() => void router.push("/plumbers/app/settings")}>
+                View settings
+              </Button>
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/40 p-4 space-y-2">
+              <p className="text-sm font-semibold text-foreground">Owner SMS alerts</p>
+              <p className="text-xs text-muted-foreground">Choose SMS for every call, or only emergency / missed calls.</p>
+              <Button variant="outline" size="sm" onClick={() => void router.push("/plumbers/app/settings")}>
+                Manage SMS alerts
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-card border-border">
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base font-medium flex items-center gap-2">
+            <Phone className="h-4 w-4 text-primary" />
+            Recent after-hours calls
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
           {loading ? (
-            <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">Loading calls…</div>
+            <div className="rounded-lg border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
+              Loading calls…
+            </div>
           ) : error ? (
-            <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger space-y-2">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive space-y-2">
               <p>{error}</p>
-              <button type="button" className="secondary" onClick={() => void refresh()}>
+              <Button variant="outline" size="sm" onClick={() => void refresh()}>
                 Retry
-              </button>
+              </Button>
             </div>
           ) : derivedAfterHoursCalls.length > 0 ? (
             derivedAfterHoursCalls.slice(0, 12).map((call) => {
@@ -177,12 +199,12 @@ function PlumberAfterHoursPage() {
                 ? "Unknown"
                 : startedAt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
               const urgency = (call.urgency || "").toLowerCase();
-              const badge = urgency === "emergency" ? "app-pill--accent" : "app-pill--success";
+              const badgeTone = urgency === "emergency" ? "bg-red-500/10 text-red-500" : "bg-emerald-500/10 text-emerald-500";
               const badgeLabel = urgency === "emergency" ? "Emergency" : "Captured";
               return (
                 <div
                   key={call.id}
-                  className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted"
+                  className="rounded-lg border border-border bg-secondary/40 p-4 text-sm text-muted-foreground cursor-pointer hover:bg-secondary/60 transition-colors"
                   role="button"
                   tabIndex={0}
                   onClick={() => void router.push(`/plumbers/app/calls?callId=${encodeURIComponent(call.id)}`)}
@@ -194,20 +216,20 @@ function PlumberAfterHoursPage() {
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted">{timeLabel}</span>
-                    <span className={`app-pill ${badge} text-xs`}>{badgeLabel}</span>
+                    <span className="text-xs text-muted-foreground">{timeLabel}</span>
+                    <span className={cn("px-2 py-1 text-xs font-medium rounded-full", badgeTone)}>{badgeLabel}</span>
                   </div>
-                  <p className="mt-2 text-sm text-text">{call.issue_summary || call.summary || "No summary yet."}</p>
+                  <p className="mt-2 text-sm text-foreground">{call.issue_summary || call.summary || "No summary yet."}</p>
                 </div>
               );
             })
           ) : (
-            <div className="rounded-2xl border border-border bg-surface-alt p-4 text-sm text-muted">
+            <div className="rounded-lg border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
               No after-hours calls yet.
             </div>
           )}
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
   );
 }

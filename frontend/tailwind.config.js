@@ -80,6 +80,7 @@ module.exports = {
         "accordion-up": "accordion-up 0.2s ease-out",
       },
       boxShadow: {
+        xs: "0 1px 2px rgba(15, 23, 42, 0.12)",
         soft: "0 18px 45px rgba(15, 23, 42, 0.35)",
         "soft-lg": "0 24px 70px rgba(15, 23, 42, 0.5)",
         inset: "inset 0 1px 0 rgba(255,255,255,0.05)",
