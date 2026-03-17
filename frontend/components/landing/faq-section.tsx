@@ -1,181 +1,126 @@
 "use client"
 
-import { useState } from "react"
-import { ChevronDown, MessageCircleQuestion } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ChevronDown } from "lucide-react"
 
 const faqs = [
   {
-    question: "What happens when someone calls after hours?",
+    question: "How does CallPilot know it's an emergency?",
     answer:
-      "CallPilot answers immediately, 24/7. It greets the caller professionally, collects their issue, address, and urgency level, then sends you a dispatch-ready summary via SMS and email. You never miss a lead, even at 2 AM.",
+      "CallPilot uses advanced AI to analyze keywords, tone, and context in real-time. Phrases like 'flooding,' 'burst pipe,' 'no water,' or 'gas smell' trigger emergency protocols. We also detect urgency in the caller's voice patterns.",
   },
   {
-    question: "How does the AI handle real emergencies like burst pipes or gas leaks?",
+    question: "Can I customize what the AI says?",
     answer:
-      "Our AI is trained to detect emergency keywords and urgency signals. When it identifies an emergency, it immediately flags the call as high-priority and sends you an urgent notification so you can dispatch quickly.",
+      "Absolutely. You can customize the greeting, questions asked, business name pronunciation, and how your AI handles different scenarios. Most customers start with our plumber-optimized defaults and tweak from there.",
   },
   {
-    question: "Will callers know they're talking to an AI?",
+    question: "What happens if the AI can't help a caller?",
     answer:
-      "The AI identifies itself naturally at the start of the call. Most callers appreciate the immediate response and professional intake process. They get helped faster than waiting for voicemail.",
+      "If a caller has a complex request or explicitly asks for a human, CallPilot offers to take a message or transfer to your personal line (during business hours). You control the fallback behavior.",
   },
   {
-    question: "Do I need to change my business phone number?",
+    question: "How quickly do I get notified of new calls?",
     answer:
-      "No. You keep your existing number. Simply set up call forwarding to route calls to CallPilot when you're unavailable. Setup takes about 5 minutes.",
+      "SMS summaries are delivered within 10 seconds of the call ending. Emergency calls trigger instant push notifications if you have our mobile app installed.",
   },
   {
-    question: "How long does it take to set up?",
+    question: "Do callers know they're talking to an AI?",
     answer:
-      "Most plumbing teams are live within an hour. Connect your number, configure your preferences (hours, test mode), and you're ready to capture calls.",
+      "We're transparent by default—our AI introduces itself as your automated assistant. However, the experience is so natural that most callers don't mind. You can adjust the disclosure language.",
   },
   {
-    question: "What if the AI captures something wrong or misunderstands the caller?",
+    question: "What if I already have a phone system?",
     answer:
-      "Every call is recorded and transcribed. You can review the full conversation in your dashboard. The AI also asks clarifying questions to ensure accuracy before ending the call.",
-  },
-  {
-    question: "Is this worth it for a small plumbing operation?",
-    answer:
-      "Absolutely. Even a single recovered emergency job ($800+) pays for months of service. Most small teams see ROI in their first week from calls they would have otherwise missed.",
-  },
-  {
-    question: "Can I pause or cancel anytime?",
-    answer:
-      "Yes. You have full control. Pause the service during slow periods, use test mode to try it out, or cancel anytime with no long-term contracts.",
+      "CallPilot works with any existing phone system. We provide a dedicated number that can forward to your line, or you can set up conditional forwarding from your existing number.",
   },
 ]
 
+function FAQItem({
+  question,
+  answer,
+  isOpen,
+  onToggle,
+  index,
+  isVisible,
+}: {
+  question: string
+  answer: string
+  isOpen: boolean
+  onToggle: () => void
+  index: number
+  isVisible: boolean
+}) {
+  return (
+    <div
+      className={`border-b border-white/[0.04] last:border-0 transition-all duration-500 ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+      }`}
+      style={{ transitionDelay: `${100 + index * 60}ms` }}
+    >
+      <button onClick={onToggle} className="w-full flex items-center justify-between py-5 text-left group">
+        <span className="text-base font-medium text-foreground pr-8 group-hover:text-cyan-400 transition-colors">
+          {question}
+        </span>
+        <ChevronDown
+          className={`w-5 h-5 text-muted-foreground flex-shrink-0 transition-transform duration-300 ${
+            isOpen ? "rotate-180 text-cyan-400" : ""
+          }`}
+        />
+      </button>
+      <div className={`overflow-hidden transition-all duration-300 ease-out ${isOpen ? "max-h-48 pb-5" : "max-h-0"}`}>
+        <p className="text-sm text-muted-foreground leading-relaxed pr-12">{answer}</p>
+      </div>
+    </div>
+  )
+}
+
 export function FAQSection() {
+  const [isVisible, setIsVisible] = useState(false)
   const [openIndex, setOpenIndex] = useState<number | null>(0)
+  const sectionRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setIsVisible(true)
+      },
+      { threshold: 0.1 }
+    )
+    if (sectionRef.current) observer.observe(sectionRef.current)
+    return () => observer.disconnect()
+  }, [])
 
   return (
-    <section className="py-24 px-4 relative">
-      {/* Background elements */}
-      <div className="absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute top-1/4 -left-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 -right-32 w-64 h-64 bg-primary/5 rounded-full blur-3xl" />
-      </div>
+    <section ref={sectionRef} id="faq" className="relative py-24 lg:py-32">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-px bg-gradient-to-r from-transparent via-cyan-500/10 to-transparent" />
 
-      <div className="max-w-4xl mx-auto">
-        {/* Section header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-foreground text-balance">
-            Common questions from plumbing teams
-          </h2>
-          <p className="mt-4 text-lg text-muted-foreground">
-            Everything you need to know before getting started
-          </p>
-        </div>
+      <div className="relative max-w-3xl mx-auto px-6 lg:px-8">
+        <h2
+          className={`text-3xl lg:text-4xl font-semibold tracking-tight text-center mb-12 transition-all duration-700 ${
+            isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+          }`}
+        >
+          <span className="text-foreground">Questions? </span>
+          <span className="text-muted-foreground">We&apos;ve got answers.</span>
+        </h2>
 
-        {/* FAQ Grid */}
-        <div className="space-y-4">
-          {faqs.map((faq, index) => {
-            const isOpen = openIndex === index
-            return (
-              <div
-                key={index}
-                className={`group relative transition-all duration-300 ${
-                  isOpen ? "z-10" : "z-0"
-                }`}
-              >
-                {/* Card with 3D depth effect */}
-                <div
-                  className={`relative rounded-2xl transition-all duration-300 ${
-                    isOpen
-                      ? "bg-card shadow-2xl shadow-primary/10"
-                      : "bg-card/50 hover:bg-card"
-                  }`}
-                >
-                  {/* Gradient border effect */}
-                  <div
-                    className={`absolute inset-0 rounded-2xl transition-opacity duration-300 ${
-                      isOpen ? "opacity-100" : "opacity-0 group-hover:opacity-50"
-                    }`}
-                    style={{
-                      background:
-                        "linear-gradient(135deg, rgba(45,212,191,0.3) 0%, transparent 50%, rgba(45,212,191,0.1) 100%)",
-                      padding: "1px",
-                    }}
-                  >
-                    <div className="absolute inset-[1px] rounded-2xl bg-card" />
-                  </div>
-
-                  {/* Inner glow when open */}
-                  {isOpen && (
-                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary/5 via-transparent to-primary/5" />
-                  )}
-
-                  {/* Content */}
-                  <div className="relative">
-                    <button
-                      onClick={() => setOpenIndex(isOpen ? null : index)}
-                      className="w-full text-left p-6 flex items-start gap-4"
-                    >
-                      {/* Icon */}
-                      <div
-                        className={`flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 ${
-                          isOpen
-                            ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-                            : "bg-secondary text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary"
-                        }`}
-                      >
-                        <MessageCircleQuestion className="w-5 h-5" />
-                      </div>
-
-                      {/* Question */}
-                      <div className="flex-1 pt-1.5">
-                        <h3
-                          className={`text-lg font-semibold transition-colors duration-300 ${
-                            isOpen ? "text-foreground" : "text-foreground/80 group-hover:text-foreground"
-                          }`}
-                        >
-                          {faq.question}
-                        </h3>
-                      </div>
-
-                      {/* Chevron */}
-                      <div
-                        className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
-                          isOpen
-                            ? "bg-primary/20 rotate-180"
-                            : "bg-secondary group-hover:bg-primary/10"
-                        }`}
-                      >
-                        <ChevronDown
-                          className={`w-5 h-5 transition-colors duration-300 ${
-                            isOpen ? "text-primary" : "text-muted-foreground"
-                          }`}
-                        />
-                      </div>
-                    </button>
-
-                    {/* Answer with animation */}
-                    <div
-                      className={`overflow-hidden transition-all duration-300 ease-out ${
-                        isOpen ? "max-h-48 opacity-100" : "max-h-0 opacity-0"
-                      }`}
-                    >
-                      <div className="px-6 pb-6 pl-20">
-                        <p className="text-muted-foreground leading-relaxed">
-                          {faq.answer}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Shadow layer for 3D effect */}
-                <div
-                  className={`absolute inset-0 -z-10 rounded-2xl transition-all duration-300 ${
-                    isOpen
-                      ? "translate-y-1 bg-primary/10 blur-sm"
-                      : "translate-y-0.5 bg-black/20 blur-sm"
-                  }`}
-                />
-              </div>
-            )
-          })}
+        <div
+          className={`glass-card rounded-2xl p-6 lg:p-8 transition-all duration-700 delay-100 ${
+            isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+          }`}
+        >
+          {faqs.map((faq, index) => (
+            <FAQItem
+              key={index}
+              question={faq.question}
+              answer={faq.answer}
+              isOpen={openIndex === index}
+              onToggle={() => setOpenIndex(openIndex === index ? null : index)}
+              index={index}
+              isVisible={isVisible}
+            />
+          ))}
         </div>
       </div>
     </section>
