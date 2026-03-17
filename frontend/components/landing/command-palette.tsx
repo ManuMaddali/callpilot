@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, type ElementType, type KeyboardEvent } from "react"
+import { useState, useEffect, useRef, type ElementType, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { Search, ArrowRight, Phone, DollarSign, HelpCircle, Zap, MessageSquare } from "lucide-react"
 import { CALENDLY_URL } from "@/components/landing/links"
 
@@ -87,7 +87,7 @@ export function CommandPalette() {
   )
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault()
         setIsOpen((prev) => !prev)
@@ -114,7 +114,7 @@ export function CommandPalette() {
     setSelectedIndex(0)
   }, [search])
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const handleInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault()
       setSelectedIndex((prev) => (prev + 1) % filteredCommands.length)
@@ -144,7 +144,7 @@ export function CommandPalette() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={handleInputKeyDown}
             placeholder="Search commands..."
             className="flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
