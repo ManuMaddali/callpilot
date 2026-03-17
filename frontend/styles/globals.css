@@ -71,24 +71,24 @@ body {
 
 /* Plumber dark mode: toggle via html[data-plumber-theme="dark"] */
 html[data-plumber-theme="dark"] .plumber-theme {
-  --background: 230 30% 10%;
+  --background: 240 5% 4%;
   --foreground: 0 0% 96%;
-  --card: 230 28% 12%;
+  --card: 240 6% 7%;
   --card-foreground: 0 0% 96%;
-  --popover: 230 28% 12%;
+  --popover: 240 6% 7%;
   --popover-foreground: 0 0% 96%;
-  --primary: 170 60% 45%;
-  --primary-foreground: 230 30% 10%;
-  --secondary: 230 22% 16%;
+  --primary: 239 84% 67%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 6% 7%;
   --secondary-foreground: 0 0% 96%;
-  --muted: 230 20% 18%;
-  --muted-foreground: 0 0% 55%;
-  --accent-foreground: 230 30% 10%;
-  --destructive: 15 70% 50%;
-  --destructive-foreground: 0 0% 96%;
-  --input: 230 22% 16%;
-  --ring: 170 60% 45%;
-  --border: 230 22% 20%;
+  --muted: 240 6% 9%;
+  --muted-foreground: 240 5% 65%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 0 0% 100% / 0.08;
+  --ring: 239 84% 67%;
+  --border: 0 0% 100% / 0.08;
   color-scheme: dark;
 }
 
@@ -389,5 +389,276 @@ select:not([data-slot="input"]) {
 
 .app-login {
   @apply inline-flex items-center rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-text shadow-soft hover:bg-surface-alt;
+}
+
+/* ===== CallPilot Landing Theme ===== */
+.callpilot-landing {
+  --background: 220 37% 4%;
+  --foreground: 0 0% 96%;
+  --card: 220 27% 7%;
+  --card-foreground: 0 0% 96%;
+  --popover: 220 27% 7%;
+  --popover-foreground: 0 0% 96%;
+  --primary: 189 85% 54%;
+  --primary-foreground: 220 30% 8%;
+  --secondary: 220 20% 10%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 220 15% 14%;
+  --muted-foreground: 220 10% 60%;
+  --accent: 189 85% 54%;
+  --accent-foreground: 220 30% 8%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 20% 18%;
+  --input: 220 15% 18%;
+  --ring: 189 85% 54%;
+  --radius: 0.75rem;
+  color-scheme: dark;
+}
+
+.callpilot-landing h1,
+.callpilot-landing h2,
+.text-balance {
+  text-wrap: balance;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes typing-dots {
+  0%,
+  20% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes message-slide {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes border-trace {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 200% 0%;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes grain {
+  0% {
+    background-position: 0 0;
+  }
+  50% {
+    background-position: -10% 10%;
+  }
+  100% {
+    background-position: 10% -10%;
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in-down {
+  animation: fade-in-down 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in-scale {
+  animation: fade-in-scale 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.typing-dot {
+  animation: typing-dots 1.4s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.message-enter {
+  animation: message-slide 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-grain {
+  animation: grain 8s steps(8) infinite;
+}
+
+.glass-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card:hover {
+  border-color: rgba(34, 211, 238, 0.15);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+  transform: translateY(-2px);
+}
+
+.glass-card-interactive:hover {
+  border-color: rgba(34, 211, 238, 0.25);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 0 60px rgba(34, 211, 238, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transform: translateY(-4px);
+}
+
+.glass-card-hover:hover {
+  border-color: rgba(34, 211, 238, 0.2);
+  transform: translateY(-2px);
+}
+
+.gradient-text {
+  background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 50%, #0891b2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.btn-glow {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.6s ease;
+}
+
+.btn-glow:hover::before {
+  transform: translateX(100%);
+}
+
+.btn-glow:hover {
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.4), 0 0 40px rgba(34, 211, 238, 0.2),
+    0 0 60px rgba(34, 211, 238, 0.1);
+  transform: translateY(-1px);
+}
+
+.btn-shimmer,
+.shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after,
+.shimmer-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 50%, transparent 100%);
+  transform: translateX(-100%);
+}
+
+.btn-shimmer:hover::after,
+.shimmer-btn:hover::after {
+  animation: shimmer 0.75s ease-out;
+}
+
+.border-glow {
+  position: relative;
+}
+
+.border-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.3), transparent);
+  background-size: 200% 100%;
+  border-radius: inherit;
+  animation: border-trace 3s linear infinite;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.border-glow:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: rgba(34, 211, 238, 0.25);
+  color: #fff;
 }
 
