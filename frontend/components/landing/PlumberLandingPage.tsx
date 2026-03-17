@@ -1,37 +1,55 @@
 "use client";
 
 import { usePlumberTheme } from "@/hooks/usePlumberTheme";
-import { AnimatedBackground } from "@/components/landing/animated-background";
 import { Header } from "@/components/landing/header";
-import { DemoSection } from "@/components/landing/demo-section";
-import { SMSPreview } from "@/components/landing/sms-preview";
+import { AnimatedBackground } from "@/components/landing/animated-background";
+import { CommandPalette } from "@/components/landing/command-palette";
+import { Hero } from "@/components/landing/hero";
+import { LiveStats } from "@/components/landing/live-stats";
+import { TrustBadges } from "@/components/landing/trust-badges";
 import { ProblemSection } from "@/components/landing/problem-section";
-import { HowItWorks } from "@/components/landing/how-it-works";
+import { FeaturesSection } from "@/components/landing/features-section";
+import { AudioSection } from "@/components/landing/audio-section";
+import { WorkflowSection } from "@/components/landing/workflow-section";
+import { ROICalculator } from "@/components/landing/roi-calculator";
 import { PricingSection } from "@/components/landing/pricing-section";
+import { CaseStudy } from "@/components/landing/case-study";
+import { IntegrationsSection } from "@/components/landing/integrations-section";
+import { ComparisonSection } from "@/components/landing/comparison-section";
+import { SecurityBadges } from "@/components/landing/security-badges";
 import { FAQSection } from "@/components/landing/faq-section";
-import { FooterCTA } from "@/components/landing/footer-cta";
+import { CTASection } from "@/components/landing/cta-section";
+import { Footer } from "@/components/landing/footer";
+import { StickyCTA } from "@/components/landing/sticky-cta";
+import { ChatWidget } from "@/components/landing/chat-widget";
 
 export default function PlumberLandingPage() {
   usePlumberTheme();
   return (
-    <main className="plumber-theme min-h-screen bg-background text-foreground overflow-x-hidden relative">
+    <div className="callpilot-landing min-h-screen overflow-x-hidden bg-[#06080d] text-foreground relative">
       <AnimatedBackground />
-      <div className="relative z-10">
-        <Header />
-        <section id="features">
-          <ProblemSection />
-        </section>
-        <DemoSection />
-        <SMSPreview />
-        <HowItWorks />
-        <section id="pricing">
-          <PricingSection />
-        </section>
-        <section id="faq">
-          <FAQSection />
-        </section>
-        <FooterCTA />
-      </div>
-    </main>
+      <CommandPalette />
+      <Header />
+      <main className="relative z-10">
+        <Hero />
+        <LiveStats />
+        <TrustBadges />
+        <ProblemSection />
+        <FeaturesSection />
+        <AudioSection />
+        <WorkflowSection />
+        <ROICalculator />
+        <PricingSection />
+        <CaseStudy />
+        <IntegrationsSection />
+        <ComparisonSection />
+        <SecurityBadges />
+        <FAQSection />
+        <CTASection />
+      </main>
+      <Footer />
+      <StickyCTA />
+      <ChatWidget />
+    </div>
   );
 }

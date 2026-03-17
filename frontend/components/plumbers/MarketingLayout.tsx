@@ -24,6 +24,10 @@ export default function MarketingLayout({
   showHeader = true,
 }: MarketingLayoutProps) {
   usePlumberTheme();
+  const resolvedNavLinks =
+    navLinks.length && !navLinks.some((link) => link.href === "/technology")
+      ? [...navLinks, { href: "/technology", label: "Technology" }]
+      : navLinks;
   return (
     <div className="plumber-theme min-h-screen bg-background text-foreground">
       {showHeader ? (
@@ -37,9 +41,9 @@ export default function MarketingLayout({
             </Link>
 
             <div className="flex items-center gap-4">
-              {navLinks.length ? (
+              {resolvedNavLinks.length ? (
                 <nav className="hidden items-center gap-4 text-sm text-muted-foreground md:flex">
-                  {navLinks.map((link) => (
+                  {resolvedNavLinks.map((link) => (
                     <a key={link.href} href={link.href} className="transition hover:text-foreground">
                       {link.label}
                     </a>
