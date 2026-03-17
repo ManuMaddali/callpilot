@@ -106,6 +106,26 @@ class Settings(BaseSettings):
         default="gpt-realtime",
         description="OpenAI Realtime model used for the live phone agent.",
     )
+    USE_ELEVENLABS_TTS: bool = Field(
+        default=False,
+        description="When true, use ElevenLabs for phone agent speech synthesis.",
+    )
+    ELEVENLABS_API_KEY: str | None = Field(
+        default=None,
+        description="ElevenLabs API key for TTS.",
+    )
+    ELEVENLABS_VOICE_ID: str | None = Field(
+        default=None,
+        description="ElevenLabs voice ID used for phone agent speech.",
+    )
+    ELEVENLABS_MODEL_ID: str | None = Field(
+        default=None,
+        description="ElevenLabs model ID (e.g., multilingual or turbo).",
+    )
+    ELEVENLABS_OUTPUT_FORMAT: str = Field(
+        default="ulaw_8000",
+        description="ElevenLabs output audio format (e.g., ulaw_8000, pcm_16000).",
+    )
     PCMU_LOOPBACK: bool = Field(
         default=False,
         description="Bypass audio conversions and stream PCMU end-to-end in realtime calls.",

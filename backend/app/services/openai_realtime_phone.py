@@ -56,6 +56,11 @@ from app.services.call_state import CallState, merge_state, normalize_urgency
 from app.services.conversation_transcript import ConversationTranscriptRecorder
 from app.services import phone_agent as phone_agent_service
 from app.services.order_notifications import OrderNotificationService
+from app.services.elevenlabs_tts import (
+    ElevenLabsAudioConverter,
+    ElevenLabsTTS,
+    ElevenLabsTTSConfigError,
+)
 
 logger = get_logger(__name__)
 commit_logger = get_logger("app.realtime_commit")
@@ -352,6 +357,13 @@ class PhoneRealtimeBridge:
         self._last_voice_at: Optional[float] = None
         self._vertical_profile: Optional[Any] = None
         self._tool_schemas: List[Dict[str, Any]] = []
+        self._use_elevenlabs_tts = bool(self.settings.USE_ELEVENLABS_TTS)
+        self._elevenlabs: Optional[ElevenLabsTTS] = None
+        self._elevenlabs_converter: Optional[ElevenLabsAudioConverter] = None
+        self._elevenlabs_task: Optional[asyncio.Task] = None
+        self._elevenlabs_cancel_event: Optional[asyncio.Event] = None
+        self._elevenlabs_lock = asyncio.Lock()
+        self._fallback_to_openai_audio = False
         self._turn_lock = asyncio.Lock()
         self._finalize_lock = asyncio.Lock()
         self._finalize_generation = 0
@@ -395,6 +407,20 @@ class PhoneRealtimeBridge:
             self._output_audio_format = "pcm16"
         self._session_audio_format_logged = False
         self._first_outbound_audio_logged = False
+        if self._use_elevenlabs_tts:
+            try:
+                self._elevenlabs = ElevenLabsTTS.from_settings(self.settings)
+                self._elevenlabs_converter = ElevenLabsAudioConverter(
+                    self.settings.ELEVENLABS_OUTPUT_FORMAT
+                )
+            except ElevenLabsTTSConfigError as exc:
+                logger.warning(
+                    "ElevenLabs TTS disabled due to configuration error",
+                    extra={"call_id": self.call_id, "error": str(exc)},
+                )
+                self._use_elevenlabs_tts = False
+                self._elevenlabs = None
+                self._elevenlabs_converter = None
         self._twilio_egress_window_start: Optional[float] = None
         self._twilio_egress_frames = 0
         self._twilio_egress_bytes = 0
@@ -905,10 +931,11 @@ class PhoneRealtimeBridge:
             "Speak the following VERBATIM in English. Do not add extra questions.\n"
             f"{text}"
         )
+        modalities = ["text"] if self._use_elevenlabs_tts else ["text", "audio"]
         payload = {
             "type": "response.create",
             "response": {
-                "modalities": ["text", "audio"],
+                "modalities": modalities,
                 "instructions": instructions,
                 "temperature": 0.7,
             },
@@ -1410,6 +1437,8 @@ class PhoneRealtimeBridge:
             logger.exception("PhoneRealtimeBridge crashed", extra={"call_id": self.call_id})
             log_call_event(self.call_id, "error", {"error": str(exc)})
         finally:
+            with contextlib.suppress(Exception):
+                await self._cancel_elevenlabs_tts("shutdown")
             if openai_ws is not None and not openai_ws.closed:
                 with contextlib.suppress(Exception):
                     await self._send_openai(
@@ -1625,28 +1654,31 @@ class PhoneRealtimeBridge:
 
         input_audio_format = "g711_ulaw" if self._pcmu_loopback else "pcm16"
         output_audio_format = "g711_ulaw" if self._pcmu_loopback else "pcm16"
+        modalities = ["text", "audio"]
+        session_payload: Dict[str, Any] = {
+            "model": self.model,
+            "instructions": instructions,
+            "input_audio_format": input_audio_format,
+            "output_audio_format": output_audio_format,
+            "voice": "shimmer",
+            "turn_detection": {
+                "type": "server_vad",
+                "threshold": 0.85,
+                "prefix_padding_ms": 500,
+                "silence_duration_ms": 700,
+                "create_response": False if self._call_graph_enabled else True,
+            },
+            "modalities": modalities,
+            "tools": [] if self._call_graph_enabled else self._normalize_realtime_tools(self._tool_schemas or []),
+            "input_audio_transcription": {
+                "model": "gpt-4o-mini-transcribe",
+                "language": "en",
+            },
+        }
+
         event = {
             "type": "session.update",
-            "session": {
-                "model": self.model,
-                "instructions": instructions,
-                "input_audio_format": input_audio_format,
-                "output_audio_format": output_audio_format,
-                "voice": "shimmer",
-                "turn_detection": {
-                    "type": "server_vad",
-                    "threshold": 0.85,
-                    "prefix_padding_ms": 500,
-                    "silence_duration_ms": 700,
-                    "create_response": False if self._call_graph_enabled else True,
-                },
-                "modalities": ["text", "audio"],
-                "tools": [] if self._call_graph_enabled else self._normalize_realtime_tools(self._tool_schemas or []),
-                "input_audio_transcription": {
-                    "model": "gpt-4o-mini-transcribe",
-                    "language": "en",
-                },
-            },
+            "session": session_payload,
         }
         self._server_vad_enabled = (
             isinstance(event.get("session"), dict)
@@ -2794,6 +2826,8 @@ class PhoneRealtimeBridge:
                         "speech_started",
                         extra={"call_id": self.call_id, "timestamp": time.time()},
                     )
+                    if self._use_elevenlabs_tts:
+                        await self._cancel_elevenlabs_tts("barge_in")
                     if self._model_response_in_flight:
                         if self._awaiting_first_user_turn and not self._first_outbound_audio_logged:
                             logger.info(
@@ -2917,6 +2951,8 @@ class PhoneRealtimeBridge:
                     if delta_b64 is None and audio_delta_event and isinstance(payload.get("delta"), str):
                         delta_b64 = payload.get("delta")
                 if delta_b64:
+                    if self._use_elevenlabs_tts and not self._fallback_to_openai_audio:
+                        continue
                     try:
                         audio_bytes = base64.b64decode(delta_b64)
                     except Exception:
@@ -3088,30 +3124,31 @@ class PhoneRealtimeBridge:
                                 "legacy_output_audio_format": session_payload.get("output_audio_format"),
                             },
                         )
-                        if not isinstance(output_payload, dict):
-                            logger.warning(
-                                "AUDIO_OUTPUT_NOT_CONFIGURED",
-                                extra={
-                                    "call_id": self.call_id,
-                                    "output_payload_present": False,
-                                    "output_voice": None,
-                                    "output_audio_type": output_audio_type,
-                                    "session_modalities": session_payload.get("modalities"),
-                                    "legacy_output_audio_format": session_payload.get("output_audio_format"),
-                                },
-                            )
-                        elif not output_voice:
-                            logger.warning(
-                                "AUDIO_OUTPUT_NOT_CONFIGURED",
-                                extra={
-                                    "call_id": self.call_id,
-                                    "output_payload_present": True,
-                                    "output_voice": output_voice,
-                                    "output_audio_type": output_audio_type,
-                                    "session_modalities": session_payload.get("modalities"),
-                                    "legacy_output_audio_format": session_payload.get("output_audio_format"),
-                                },
-                            )
+                        if not self._use_elevenlabs_tts:
+                            if not isinstance(output_payload, dict):
+                                logger.warning(
+                                    "AUDIO_OUTPUT_NOT_CONFIGURED",
+                                    extra={
+                                        "call_id": self.call_id,
+                                        "output_payload_present": False,
+                                        "output_voice": None,
+                                        "output_audio_type": output_audio_type,
+                                        "session_modalities": session_payload.get("modalities"),
+                                        "legacy_output_audio_format": session_payload.get("output_audio_format"),
+                                    },
+                                )
+                            elif not output_voice:
+                                logger.warning(
+                                    "AUDIO_OUTPUT_NOT_CONFIGURED",
+                                    extra={
+                                        "call_id": self.call_id,
+                                        "output_payload_present": True,
+                                        "output_voice": output_voice,
+                                        "output_audio_type": output_audio_type,
+                                        "session_modalities": session_payload.get("modalities"),
+                                        "legacy_output_audio_format": session_payload.get("output_audio_format"),
+                                    },
+                                )
                         if not self._openai_session_ready.is_set():
                             self._openai_session_ready.set()
                         log_call_event(
@@ -3178,6 +3215,8 @@ class PhoneRealtimeBridge:
                         # Mark this response as persisted so later response.done/completed
                         # fallback handlers do not write the same line again.
                         self._agent_transcript_written_for_response_ids.add(response_id)
+                    if self._use_elevenlabs_tts and full_text:
+                        await self._start_elevenlabs_tts(full_text, response_id)
                     continue
 
                 if event_type in {
@@ -3378,7 +3417,7 @@ class PhoneRealtimeBridge:
                             extra={"call_id": self.call_id},
                         )
                     self._cleanup_response_buffers(response_id)
-                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
+                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING) and not self._is_elevenlabs_active():
                         self._state = ConversationState.IDLE
                     logger.info(
                         "OpenAI response completed; agent ready for next turn",
@@ -3426,7 +3465,7 @@ class PhoneRealtimeBridge:
                             extra={"call_id": self.call_id},
                         )
                     self._cleanup_response_buffers(response_id)
-                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
+                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING) and not self._is_elevenlabs_active():
                         self._state = ConversationState.IDLE
                     logger.debug(
                         "OpenAI response done",
@@ -3443,7 +3482,7 @@ class PhoneRealtimeBridge:
                 if event_type == "response.stop":
                     response_id = payload.get("response_id")
                     self._cleanup_response_buffers(response_id)
-                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
+                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING) and not self._is_elevenlabs_active():
                         self._state = ConversationState.IDLE
                     self._model_response_in_flight = False
                     logger.info(
@@ -3455,7 +3494,7 @@ class PhoneRealtimeBridge:
                 if event_type in {"response.failed", "response.canceled"}:
                     response_id = payload.get("response_id")
                     self._cleanup_response_buffers(response_id)
-                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING):
+                    if self._state in (ConversationState.SPEAKING, ConversationState.THINKING) and not self._is_elevenlabs_active():
                         self._state = ConversationState.IDLE
                     self._model_response_in_flight = False
                     logger.warning(
@@ -3587,6 +3626,123 @@ class PhoneRealtimeBridge:
         turn_id = self._response_turn_ids.pop(response_id, None)
         if turn_id and self._current_turn_id == turn_id:
             self._current_turn_id = None
+
+    def _is_elevenlabs_active(self) -> bool:
+        return bool(self._elevenlabs_task and not self._elevenlabs_task.done())
+
+    async def _cancel_elevenlabs_tts(self, reason: str) -> None:
+        if not self._is_elevenlabs_active():
+            return
+        cancel_event = self._elevenlabs_cancel_event
+        if cancel_event is not None:
+            cancel_event.set()
+        if self._elevenlabs_task is not None:
+            self._elevenlabs_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._elevenlabs_task
+        self._elevenlabs_task = None
+        self._elevenlabs_cancel_event = None
+        logger.info(
+            "ElevenLabs TTS cancelled",
+            extra={"call_id": self.call_id, "reason": reason},
+        )
+
+    async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
+        if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
+            return
+        if self._elevenlabs is None:
+            logger.warning(
+                "ElevenLabs TTS unavailable (missing configuration)",
+                extra={"call_id": self.call_id, "response_id": response_id},
+            )
+            return
+
+        async with self._elevenlabs_lock:
+            await self._cancel_elevenlabs_tts("superseded")
+            cancel_event = asyncio.Event()
+            self._elevenlabs_cancel_event = cancel_event
+            self._elevenlabs_task = asyncio.create_task(
+                self._run_elevenlabs_tts(text, response_id, cancel_event),
+                name=f"elevenlabs_tts_{self.call_id}",
+            )
+
+    async def _run_elevenlabs_tts(
+        self,
+        text: str,
+        response_id: str,
+        cancel_event: asyncio.Event,
+    ) -> None:
+        if self._twilio_ws is None or self._elevenlabs is None:
+            return
+
+        try:
+            converter = ElevenLabsAudioConverter(self.settings.ELEVENLABS_OUTPUT_FORMAT)
+        except ElevenLabsTTSConfigError as exc:
+            logger.warning(
+                "ElevenLabs output format invalid; skipping TTS",
+                extra={"call_id": self.call_id, "error": str(exc)},
+            )
+            return
+
+        self._state = ConversationState.SPEAKING
+        start_at = time.monotonic()
+        first_audio_at: Optional[float] = None
+        log_call_event(self.call_id, "elevenlabs_tts_start", {"response_id": response_id})
+
+        try:
+            async for chunk in self._elevenlabs.stream(text):
+                if cancel_event.is_set():
+                    break
+                ulaw_bytes = converter.convert_to_ulaw(chunk)
+                if not ulaw_bytes:
+                    continue
+                payload_b64 = base64.b64encode(ulaw_bytes).decode("ascii")
+                await self._send_twilio_audio_payload(
+                    self._twilio_ws,
+                    payload_b64,
+                    response_id=response_id,
+                    context="elevenlabs_tts",
+                )
+                if first_audio_at is None:
+                    first_audio_at = time.monotonic()
+                    latency_ms = int((first_audio_at - start_at) * 1000)
+                    if self._pending_turn and self._pending_turn.get("first_audio_delta_at") is None:
+                        self._pending_turn["first_audio_delta_at"] = first_audio_at
+                        self._pending_turn["latency_ms"] = latency_ms
+                    log_call_event(
+                        self.call_id,
+                        "elevenlabs_tts_first_audio",
+                        {"response_id": response_id, "latency_ms": latency_ms},
+                    )
+            if cancel_event.is_set():
+                log_call_event(
+                    self.call_id,
+                    "elevenlabs_tts_canceled",
+                    {"response_id": response_id},
+                )
+            else:
+                log_call_event(
+                    self.call_id,
+                    "elevenlabs_tts_done",
+                    {"response_id": response_id},
+                )
+        except Exception as exc:
+            logger.exception(
+                "ElevenLabs TTS failed",
+                extra={"call_id": self.call_id, "response_id": response_id},
+            )
+            log_call_event(
+                self.call_id,
+                "elevenlabs_tts_error",
+                {"response_id": response_id, "error": str(exc)},
+            )
+            self._fallback_to_openai_audio = True
+            self._use_elevenlabs_tts = False
+        finally:
+            if self._state == ConversationState.SPEAKING:
+                self._state = ConversationState.IDLE
+            if self._elevenlabs_task is not None and self._elevenlabs_task.done():
+                self._elevenlabs_task = None
 
     async def _send_twilio_audio_payload(
         self,
