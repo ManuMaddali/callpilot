@@ -110,7 +110,7 @@ function AudioCard({
         </div>
 
         <div className="mt-4 pt-4 border-t border-white/[0.04]">
-          <p className="text-xs text-muted-foreground/70 leading-relaxed italic">"{sample.transcript}"</p>
+          <p className="text-xs text-muted-foreground/70 leading-relaxed italic">&quot;{sample.transcript}&quot;</p>
         </div>
       </div>
     </div>

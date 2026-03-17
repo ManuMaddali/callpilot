@@ -102,7 +102,7 @@ export function FAQSection() {
           }`}
         >
           <span className="text-foreground">Questions? </span>
-          <span className="text-muted-foreground">We've got answers.</span>
+          <span className="text-muted-foreground">We&apos;ve got answers.</span>
         </h2>
 
         <div

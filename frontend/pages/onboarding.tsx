@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import type { ComponentType, ReactElement } from "react";
 
@@ -745,15 +745,15 @@ function OnboardingPage() {
     | "core_services_nail"
     | "style_keywords";
 
-  const renderChipInput = (
-    props: Omit<ChipInputProps, "value" | "onChange">,
-    field: ChipField,
-  ) => (
-    <ChipInput
-      {...props}
-      value={form[field]}
-      onChange={(items) => setForm((prev) => ({ ...prev, [field]: items }))}
-    />
+  const renderChipInput = useCallback(
+    (props: Omit<ChipInputProps, "value" | "onChange">, field: ChipField) => (
+      <ChipInput
+        {...props}
+        value={form[field]}
+        onChange={(items) => setForm((prev) => ({ ...prev, [field]: items }))}
+      />
+    ),
+    [form],
   );
 
   const verticalSpecificFields = useMemo(() => {
@@ -885,7 +885,15 @@ function OnboardingPage() {
         prompts to your niche.
       </p>
     );
-  }, [form]);
+  }, [
+    dynamicBarberServices,
+    dynamicCuisineSuggestions,
+    dynamicDishSuggestions,
+    dynamicNailServices,
+    dynamicNailStyles,
+    form,
+    renderChipInput,
+  ]);
 
   if (loadingProfile || statusLoading) {
     return (
