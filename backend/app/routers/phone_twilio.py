@@ -54,12 +54,18 @@ def _twiml_forward(message: str, forward_to: str) -> str:
     )
 
 
-def _stream_twiml(stream_url: str, call_id: uuid.UUID, business_name: str | None = None) -> str:
+def _stream_twiml(
+    stream_url: str,
+    call_id: uuid.UUID,
+    business_name: str | None = None,
+    include_greeting: bool = True,
+) -> str:
     greeting = "One moment while I connect you."
+    greeting_markup = f'  <Say voice="Polly.Joanna">{greeting}</Say>' if include_greeting else ""
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         "<Response>"
-        f'  <Say voice="Polly.Joanna">{greeting}</Say>'
+        f"{greeting_markup}"
         "  <Connect>"
         "    <!-- Stream inbound audio (Twilio will call our WS) -->"
         f'    <Stream url="{stream_url}" track="inbound_track">'
@@ -395,7 +401,12 @@ async def _handle_twilio_inbound_full_logic(
         )
         return Response(content=_twiml_message(message), media_type="text/xml")
 
-    return Response(content=_stream_twiml(stream_url, call.id, business.name), media_type="text/xml")
+    settings = get_settings()
+    include_greeting = not settings.USE_ELEVENLABS_TTS
+    return Response(
+        content=_stream_twiml(stream_url, call.id, business.name, include_greeting=include_greeting),
+        media_type="text/xml",
+    )
 
 
 @router.api_route("/status", methods=["GET", "POST"])

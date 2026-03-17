@@ -1748,10 +1748,11 @@ class PhoneRealtimeBridge:
             f"Thank you for calling {business_name}. This call may be recorded or transcribed for quality and service purposes. "
             "How can I assist you today?"
         )
+        use_text_only = self._use_elevenlabs_tts and not self._fallback_to_openai_audio
         event = {
             "type": "response.create",
             "response": {
-                "modalities": ["text", "audio"],
+                "modalities": ["text"] if use_text_only else ["text", "audio"],
                 "instructions": (
                     f"{self._identity_preamble()}\n\n"
                     "Speak the following greeting VERBATIM in English. Do NOT translate it. "
@@ -1777,12 +1778,13 @@ class PhoneRealtimeBridge:
                 "Recording/transcription disclosure played",
                 extra={"call_id": self.call_id},
             )
-        self._write_convo_line("AGENT", greeting_text, turn=0)
-        log_call_event(
-            self.call_id,
-            "model_response_text",
-            {"delta": greeting_text},
-        )
+        if not use_text_only:
+            self._write_convo_line("AGENT", greeting_text, turn=0)
+            log_call_event(
+                self.call_id,
+                "model_response_text",
+                {"delta": greeting_text},
+            )
         logger.info(
             "Sent pre-rendered English greeting",
             extra={
