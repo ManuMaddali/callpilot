@@ -68,7 +68,7 @@ def _stream_twiml(
         f"{greeting_markup}"
         "  <Connect>"
         "    <!-- Stream inbound audio (Twilio will call our WS) -->"
-        f'    <Stream url="{stream_url}" track="inbound_track">'
+        f'    <Stream url="{stream_url}" track="inbound">'
         '      <Parameter name="audioFormat" value="audio/x-mulaw;rate=8000" />'
         f'      <Parameter name="call_id" value="{call_id}" />'
         "    </Stream>"
