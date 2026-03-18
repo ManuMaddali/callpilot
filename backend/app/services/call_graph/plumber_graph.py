@@ -83,6 +83,394 @@ PRICING_KEYWORDS = [
     "fees",
 ]
 
+ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
+    {
+        "id": "kitchen_sink_leak",
+        "patterns": [
+            "kitchen sink leak",
+            "kitchen sink leaking",
+            "leak under kitchen sink",
+            "under the sink",
+            "cabinet leak",
+            "p-trap leak",
+            "trap leak",
+        ],
+        "question": "Is the leak coming from under the sink cabinet or the faucet?",
+        "tags": ["leak", "sink", "kitchen"],
+    },
+    {
+        "id": "bathroom_sink_leak",
+        "patterns": [
+            "bathroom sink leak",
+            "bathroom sink leaking",
+            "leak under bathroom sink",
+            "bathroom cabinet leak",
+            "bathroom faucet leak",
+        ],
+        "question": "Is the leak under the bathroom sink or from the faucet?",
+        "tags": ["leak", "sink", "bathroom"],
+    },
+    {
+        "id": "faucet_drip",
+        "patterns": [
+            "faucet drip",
+            "faucet dripping",
+            "dripping faucet",
+            "tap drip",
+            "tap leaking",
+        ],
+        "question": "Is it a steady drip, or only when the water is running?",
+        "tags": ["leak", "faucet"],
+    },
+    {
+        "id": "garbage_disposal",
+        "patterns": [
+            "garbage disposal",
+            "disposal",
+            "disposer",
+            "disposal jam",
+            "disposal humming",
+            "disposal leak",
+        ],
+        "question": "Is the disposal jammed, leaking, or not turning on?",
+        "tags": ["disposal", "kitchen"],
+    },
+    {
+        "id": "kitchen_drain_clog",
+        "patterns": [
+            "kitchen drain",
+            "kitchen sink clogged",
+            "kitchen sink backing up",
+            "grease clog",
+        ],
+        "question": "Is the kitchen sink fully clogged or just draining slowly?",
+        "tags": ["clog", "drain", "kitchen"],
+    },
+    {
+        "id": "bathroom_drain_clog",
+        "patterns": [
+            "bathroom drain",
+            "bathroom sink clogged",
+            "bathroom sink backing up",
+            "slow sink",
+        ],
+        "question": "Is the bathroom sink fully clogged or just draining slowly?",
+        "tags": ["clog", "drain", "bathroom"],
+    },
+    {
+        "id": "shower_tub_clog",
+        "patterns": [
+            "shower drain",
+            "tub drain",
+            "bathtub drain",
+            "shower clogged",
+            "tub clogged",
+            "standing water in shower",
+            "standing water in tub",
+        ],
+        "question": "Is the tub or shower fully blocked, or just draining slowly?",
+        "tags": ["clog", "drain", "shower"],
+    },
+    {
+        "id": "toilet_clog",
+        "patterns": [
+            "toilet clogged",
+            "toilet backing up",
+            "toilet won't flush",
+            "toilet not flushing",
+        ],
+        "question": "Is the toilet overflowing, or just not flushing all the way?",
+        "tags": ["clog", "toilet"],
+    },
+    {
+        "id": "toilet_running",
+        "patterns": [
+            "toilet running",
+            "toilet keeps running",
+            "tank keeps filling",
+            "flapper",
+            "fill valve",
+        ],
+        "question": "Is the toilet constantly running, or does it cycle on and off?",
+        "tags": ["toilet", "running"],
+    },
+    {
+        "id": "toilet_leak_base",
+        "patterns": [
+            "toilet leak",
+            "leak at base",
+            "water around toilet",
+            "toilet sweating",
+        ],
+        "question": "Is the water coming from the base, or the tank/lines behind it?",
+        "tags": ["toilet", "leak"],
+    },
+    {
+        "id": "pipe_leak",
+        "patterns": [
+            "pipe leak",
+            "pipe leaking",
+            "burst pipe",
+            "pipe burst",
+            "frozen pipe",
+            "cracked pipe",
+        ],
+        "question": "Is the leak from a visible pipe or inside a wall/ceiling?",
+        "tags": ["leak", "pipe"],
+    },
+    {
+        "id": "ceiling_wall_leak",
+        "patterns": [
+            "ceiling leak",
+            "wall leak",
+            "water stain",
+            "water stain on ceiling",
+            "water stain on wall",
+        ],
+        "question": "Is the leak active right now, or just a water stain?",
+        "tags": ["leak", "ceiling", "wall"],
+    },
+    {
+        "id": "slab_leak",
+        "patterns": [
+            "slab leak",
+            "hot spot on floor",
+            "warm spot on floor",
+            "foundation leak",
+        ],
+        "question": "Are you noticing a warm spot on the floor or a higher water bill?",
+        "tags": ["leak", "slab"],
+    },
+    {
+        "id": "sewer_backup",
+        "patterns": [
+            "sewer backup",
+            "sewage backup",
+            "sewage",
+            "main line backup",
+            "floor drain backup",
+            "gurgling drains",
+        ],
+        "question": "Is the backup coming from one fixture or multiple drains?",
+        "tags": ["sewer", "backup"],
+    },
+    {
+        "id": "main_line_clog",
+        "patterns": [
+            "main line",
+            "main drain",
+            "main sewer",
+            "whole house backup",
+        ],
+        "question": "Are multiple fixtures backing up at the same time?",
+        "tags": ["sewer", "main_line"],
+    },
+    {
+        "id": "water_heater_no_hot",
+        "patterns": [
+            "no hot water",
+            "water heater not working",
+            "water heater won't heat",
+            "water heater not heating",
+        ],
+        "question": "Is there no hot water at all, or just not enough hot water?",
+        "tags": ["water_heater", "no_hot_water"],
+    },
+    {
+        "id": "water_heater_leak",
+        "patterns": [
+            "water heater leak",
+            "water heater leaking",
+            "water heater drip",
+            "leak from water heater",
+        ],
+        "question": "Is the leak coming from the tank itself or the pipes/valves above it?",
+        "tags": ["water_heater", "leak"],
+    },
+    {
+        "id": "water_heater_noise",
+        "patterns": [
+            "water heater noise",
+            "popping noise",
+            "rumbling",
+            "banging",
+        ],
+        "question": "Is the water still getting hot, or did the noise start with a loss of hot water?",
+        "tags": ["water_heater", "noise"],
+    },
+    {
+        "id": "low_water_pressure",
+        "patterns": [
+            "low water pressure",
+            "low pressure",
+            "weak water pressure",
+            "trickle",
+        ],
+        "question": "Is the low pressure at one fixture or throughout the house?",
+        "tags": ["pressure", "low"],
+    },
+    {
+        "id": "high_water_pressure",
+        "patterns": [
+            "high water pressure",
+            "water hammer",
+            "pipes banging",
+            "banging pipes",
+        ],
+        "question": "Does the banging happen when a specific faucet or appliance turns on?",
+        "tags": ["pressure", "hammer"],
+    },
+    {
+        "id": "sump_pump",
+        "patterns": [
+            "sump pump",
+            "pump not working",
+            "basement flooding",
+            "crawlspace flooding",
+        ],
+        "question": "Is the sump pump running at all, or completely silent?",
+        "tags": ["sump_pump", "flooding"],
+    },
+    {
+        "id": "gas_line",
+        "patterns": [
+            "gas line",
+            "gas smell",
+            "smell gas",
+        ],
+        "question": "Do you smell gas right now? If so, please leave the area and call emergency services.",
+        "tags": ["gas", "safety"],
+    },
+    {
+        "id": "drain_odor",
+        "patterns": [
+            "drain smell",
+            "bad odor",
+            "sewer smell",
+            "rotten egg smell",
+        ],
+        "question": "Is the odor coming from one drain or multiple areas?",
+        "tags": ["odor", "drain"],
+    },
+    {
+        "id": "water_discoloration",
+        "patterns": [
+            "rusty water",
+            "brown water",
+            "cloudy water",
+            "discolored water",
+        ],
+        "question": "Is the discoloration only on hot water, or both hot and cold?",
+        "tags": ["water_quality"],
+    },
+    {
+        "id": "appliance_leak",
+        "patterns": [
+            "dishwasher leak",
+            "dishwasher leaking",
+            "washing machine leak",
+            "washer leak",
+            "fridge leak",
+            "ice maker leak",
+        ],
+        "question": "Is the leak at the appliance itself or the supply line behind it?",
+        "tags": ["appliance", "leak"],
+    },
+    {
+        "id": "hose_bib_leak",
+        "patterns": [
+            "hose bib",
+            "outdoor faucet",
+            "spigot leak",
+            "outside faucet leak",
+        ],
+        "question": "Is the outdoor faucet leaking from the spout or the handle?",
+        "tags": ["outdoor", "leak"],
+    },
+    {
+        "id": "sprinkler_leak",
+        "patterns": [
+            "sprinkler leak",
+            "irrigation leak",
+            "sprinkler line",
+        ],
+        "question": "Is the leak in a sprinkler head or an underground line?",
+        "tags": ["irrigation", "leak"],
+    },
+    {
+        "id": "softener_leak",
+        "patterns": [
+            "water softener",
+            "softener leak",
+            "softener not working",
+        ],
+        "question": "Is the softener leaking, or are you noticing hard water symptoms?",
+        "tags": ["softener"],
+    },
+    {
+        "id": "septic_issue",
+        "patterns": [
+            "septic",
+            "septic tank",
+            "septic smell",
+            "septic backup",
+        ],
+        "question": "Are you noticing slow drains, backups, or a strong odor near the septic area?",
+        "tags": ["septic"],
+    },
+    {
+        "id": "no_water",
+        "patterns": [
+            "no water",
+            "water is off",
+            "no running water",
+        ],
+        "question": "Is the water off at all fixtures, or just one area?",
+        "tags": ["no_water"],
+    },
+    {
+        "id": "shower_valve",
+        "patterns": [
+            "shower valve",
+            "shower handle",
+            "tub handle",
+            "shower leak",
+        ],
+        "question": "Is the leak coming from the shower valve/handle or the shower head?",
+        "tags": ["shower", "leak"],
+    },
+    {
+        "id": "tub_spout",
+        "patterns": [
+            "tub spout",
+            "tub faucet",
+            "tub leak",
+        ],
+        "question": "Is the tub spout dripping constantly or only after use?",
+        "tags": ["tub", "leak"],
+    },
+    {
+        "id": "backflow",
+        "patterns": [
+            "backflow",
+            "backflow preventer",
+            "backflow test",
+        ],
+        "question": "Is this for a backflow test, repair, or a leak at the device?",
+        "tags": ["backflow"],
+    },
+    {
+        "id": "well_pump",
+        "patterns": [
+            "well pump",
+            "well water",
+            "pump cycling",
+        ],
+        "question": "Is the well pump running constantly, or not turning on at all?",
+        "tags": ["well_pump"],
+    },
+]
+
 ILLEGAL_OR_HARMFUL_PATTERNS = [
     "bypass water meter",
     "steal water",
@@ -208,6 +596,15 @@ class PlumberCallGraph:
                 )
 
         state = self.merge_state_node(state, extracted)
+        issue_text_for_tags = " ".join(
+            filter(None, [turn_text, state.issue_summary, state.issue_details or ""])
+        )
+        issue_category = self._issue_category_from_text(issue_text_for_tags)
+        if issue_category:
+            existing_tags = state.symptoms_tags or []
+            merged_tags = list(dict.fromkeys(existing_tags + issue_category.get("tags", [])))
+            if merged_tags:
+                state = self.merge_state_node(state, {"symptoms_tags": merged_tags})
         pending_field_confirm = state.model_dump().get("pending_field_confirm")
         if isinstance(pending_field_confirm, dict):
             field_name = str(pending_field_confirm.get("field") or "").strip()
@@ -373,34 +770,46 @@ class PlumberCallGraph:
             next_question_override = "Sorry about that—what’s the correct city and ZIP?"
             state = self.merge_state_node(state, {"address_needs_correction": False})
 
-        next_question, mitigation_lines, after_hours_notice = self.decide_next_question_node(
+        issue_followup_question = self._issue_followup_question(state, turn_text)
+        (
+            next_question,
+            mitigation_lines,
+            after_hours_notice,
+            asked_issue_followup,
+        ) = self.decide_next_question_node(
             state=state,
             business_open=business_open,
             timezone=timezone,
             turn_text=turn_text,
+            issue_followup_question=issue_followup_question,
         )
         if next_question_override:
             next_question = next_question_override
         if next_question:
             state = self.merge_state_node(state, {"last_question": next_question})
+        if asked_issue_followup:
+            current_count = int(state.model_dump().get("issue_followup_count") or 0)
+            state = self.merge_state_node(state, {"issue_followup_count": current_count + 1})
 
         tool_actions = self.tool_router_node(state)
 
         if llm_assistant_text:
-            agent_text = llm_assistant_text.strip()
+            agent_text = self._enforce_single_question(llm_assistant_text.strip())
         else:
             contextual_reply = self._intent_response(
                 intent=turn_intent,
                 turn_text=turn_text,
                 business_open=business_open,
             )
-            agent_text = self._render_response_fallback(
+            agent_text = self._enforce_single_question(
+                self._render_response_fallback(
                 state=state,
                 next_question=next_question,
                 mitigation_lines=mitigation_lines,
                 after_hours_notice=after_hours_notice,
                 contextual_reply=contextual_reply,
                 pricing_deflection=self._pricing_deflection(turn_text),
+                )
             )
 
         if after_hours_notice:
@@ -524,11 +933,16 @@ class PlumberCallGraph:
         business_open: bool,
         timezone: str,
         turn_text: str,
-    ) -> Tuple[Optional[str], List[str], Optional[str]]:
+        issue_followup_question: Optional[str],
+    ) -> Tuple[Optional[str], List[str], Optional[str], bool]:
         missing = list(state.missing_fields or [])
         mitigation_lines: List[str] = []
         after_hours_notice = None
         pending_field = state.model_dump().get("pending_field_confirm")
+        asked_issue_followup = False
+        last_question = str(state.model_dump().get("last_question") or "").strip()
+        if self._is_repeat_request(turn_text) and last_question:
+            return f"Sure — {last_question}", mitigation_lines, after_hours_notice, asked_issue_followup
 
         if not business_open and not state.model_dump().get("after_hours_notified"):
             after_hours_notice = (
@@ -537,7 +951,7 @@ class PlumberCallGraph:
 
         if state.urgency == "emergency" and not state.mitigation_given:
             mitigation_lines = self._emergency_mitigation()
-            return None, mitigation_lines, after_hours_notice
+            return None, mitigation_lines, after_hours_notice, asked_issue_followup
 
         if isinstance(pending_field, dict):
             field_name = str(pending_field.get("field") or "").strip()
@@ -547,19 +961,29 @@ class PlumberCallGraph:
                     f"Just to confirm, should I use {field_value} for your {field_name.replace('_', ' ')}?",
                     mitigation_lines,
                     after_hours_notice,
+                    asked_issue_followup,
                 )
+
+        if issue_followup_question and not self._should_skip_issue_followup(state):
+            asked_issue_followup = True
+            return issue_followup_question, mitigation_lines, after_hours_notice, asked_issue_followup
 
         if missing:
             repeat_counts = state.model_dump().get("field_repeat_counts") or {}
             repeat_count = int(repeat_counts.get(missing[0], 0))
             if missing[0] == "service_address_confirm":
-                return self._address_confirmation_question(state), mitigation_lines, after_hours_notice
-            return self._question_for_field(missing[0], repeat_count), mitigation_lines, after_hours_notice
+                return self._address_confirmation_question(state), mitigation_lines, after_hours_notice, asked_issue_followup
+            return (
+                self._question_for_field(missing[0], repeat_count),
+                mitigation_lines,
+                after_hours_notice,
+                asked_issue_followup,
+            )
 
         if not state.last_confirmed_summary:
-            return "Does that all look correct?", mitigation_lines, after_hours_notice
+            return "Does that all look correct?", mitigation_lines, after_hours_notice, asked_issue_followup
 
-        return "Is there anything else we can help with?", mitigation_lines, after_hours_notice
+        return "Is there anything else we can help with?", mitigation_lines, after_hours_notice, asked_issue_followup
 
     def tool_router_node(self, state: CallState) -> List[ToolAction]:
         actions: List[ToolAction] = []
@@ -802,6 +1226,61 @@ class PlumberCallGraph:
                 triggers.append(keyword)
         return triggers
 
+    def _issue_category_from_text(self, text: str) -> Optional[Dict[str, Any]]:
+        lowered = (text or "").lower()
+        if not lowered:
+            return None
+        for entry in ISSUE_DECISION_TREE:
+            for pattern in entry.get("patterns", []):
+                if pattern in lowered:
+                    return entry
+        return None
+
+    def _issue_followup_question(self, state: CallState, turn_text: str) -> Optional[str]:
+        if not state.issue_summary or state.issue_details:
+            return None
+        followup_count = int(state.model_dump().get("issue_followup_count") or 0)
+        if followup_count >= 1:
+            return None
+        combined = " ".join(
+            filter(None, [turn_text, state.issue_summary, state.issue_details or ""])
+        )
+        category = self._issue_category_from_text(combined)
+        if category and category.get("question"):
+            return str(category["question"])
+        return "Can you tell me a little more about what's happening?"
+
+    def _should_skip_issue_followup(self, state: CallState) -> bool:
+        if state.issue_details:
+            return True
+        if state.urgency == "emergency" and not has_service_address(state):
+            return True
+        return False
+
+    def _is_repeat_request(self, text: str) -> bool:
+        normalized = _normalize_intent_text(text)
+        return any(
+            phrase in normalized
+            for phrase in [
+                "repeat",
+                "say that again",
+                "say again",
+                "can you repeat",
+                "could you repeat",
+                "pardon",
+                "what was that",
+                "come again",
+            ]
+        )
+
+    @staticmethod
+    def _enforce_single_question(text: str) -> str:
+        cleaned = (text or "").strip()
+        if cleaned.count("?") <= 1:
+            return cleaned
+        head = cleaned.split("?", 1)[0]
+        return f"{head}?"
+
     def _classify_urgency_llm(self, state: CallState, text: str) -> CallState:
         prompt = (
             "Classify urgency for a plumbing call. "
@@ -891,27 +1370,15 @@ class PlumberCallGraph:
                     payload["service_address"] = parsed
         if text and not payload.get("issue_summary"):
             emergency_like = bool(self._detect_emergency_triggers(text.lower()))
-            issue_keywords = [
-                "leak",
-                "leaking",
-                "drip",
-                "clog",
-                "clogged",
-                "drain",
-                "toilet",
-                "faucet",
-                "water heater",
-                "pipe",
-                "sewer",
-                "backup",
-                "overflow",
-                "burst",
-                "mold",
-                "smell",
-            ]
+            issue_keywords = [pattern for entry in ISSUE_DECISION_TREE for pattern in entry.get("patterns", [])]
             keyword_like = any(keyword in text.lower() for keyword in issue_keywords)
             if emergency_like or keyword_like:
                 payload["issue_summary"] = text
+        issue_category = self._issue_category_from_text(text)
+        if issue_category:
+            tags = list(dict.fromkeys((payload.get("symptoms_tags") or []) + issue_category.get("tags", [])))
+            if tags:
+                payload["symptoms_tags"] = tags
         return payload
 
     def _render_response_fallback(
