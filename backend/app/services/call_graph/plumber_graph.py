@@ -95,7 +95,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "p-trap leak",
             "trap leak",
         ],
-        "question": "Is the leak coming from under the sink cabinet or the faucet?",
+        "question": "Is it leaking from under the cabinet, or up at the faucet?",
         "tags": ["leak", "sink", "kitchen"],
     },
     {
@@ -107,7 +107,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "bathroom cabinet leak",
             "bathroom faucet leak",
         ],
-        "question": "Is the leak under the bathroom sink or from the faucet?",
+        "question": "Is it leaking under the sink, or up at the faucet?",
         "tags": ["leak", "sink", "bathroom"],
     },
     {
@@ -119,7 +119,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "tap drip",
             "tap leaking",
         ],
-        "question": "Is it a steady drip, or only when the water is running?",
+        "question": "Is it a steady drip, or only when the water is on?",
         "tags": ["leak", "faucet"],
     },
     {
@@ -132,7 +132,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "disposal humming",
             "disposal leak",
         ],
-        "question": "Is the disposal jammed, leaking, or not turning on?",
+        "question": "Is it jammed, leaking, or just not turning on?",
         "tags": ["disposal", "kitchen"],
     },
     {
@@ -143,7 +143,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "kitchen sink backing up",
             "grease clog",
         ],
-        "question": "Is the kitchen sink fully clogged or just draining slowly?",
+        "question": "Is it fully clogged, or just draining really slowly?",
         "tags": ["clog", "drain", "kitchen"],
     },
     {
@@ -154,7 +154,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "bathroom sink backing up",
             "slow sink",
         ],
-        "question": "Is the bathroom sink fully clogged or just draining slowly?",
+        "question": "Is it fully clogged, or just slow?",
         "tags": ["clog", "drain", "bathroom"],
     },
     {
@@ -168,7 +168,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "standing water in shower",
             "standing water in tub",
         ],
-        "question": "Is the tub or shower fully blocked, or just draining slowly?",
+        "question": "Is there standing water, or does it just drain slowly?",
         "tags": ["clog", "drain", "shower"],
     },
     {
@@ -179,7 +179,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "toilet won't flush",
             "toilet not flushing",
         ],
-        "question": "Is the toilet overflowing, or just not flushing all the way?",
+        "question": "Is it overflowing, or just not flushing all the way?",
         "tags": ["clog", "toilet"],
     },
     {
@@ -191,7 +191,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "flapper",
             "fill valve",
         ],
-        "question": "Is the toilet constantly running, or does it cycle on and off?",
+        "question": "Is it running nonstop, or does it cycle on and off?",
         "tags": ["toilet", "running"],
     },
     {
@@ -202,7 +202,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "water around toilet",
             "toilet sweating",
         ],
-        "question": "Is the water coming from the base, or the tank/lines behind it?",
+        "question": "Is the water coming from the base, or from the tank/lines behind it?",
         "tags": ["toilet", "leak"],
     },
     {
@@ -215,7 +215,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "frozen pipe",
             "cracked pipe",
         ],
-        "question": "Is the leak from a visible pipe or inside a wall/ceiling?",
+        "question": "Is it a pipe you can see, or does it seem like it's inside a wall or ceiling?",
         "tags": ["leak", "pipe"],
     },
     {
@@ -227,7 +227,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "water stain on ceiling",
             "water stain on wall",
         ],
-        "question": "Is the leak active right now, or just a water stain?",
+        "question": "Is it actively dripping right now, or more of a water stain?",
         "tags": ["leak", "ceiling", "wall"],
     },
     {
@@ -251,7 +251,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "floor drain backup",
             "gurgling drains",
         ],
-        "question": "Is the backup coming from one fixture or multiple drains?",
+        "question": "Is it one drain backing up, or multiple fixtures at once?",
         "tags": ["sewer", "backup"],
     },
     {
@@ -273,7 +273,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "water heater won't heat",
             "water heater not heating",
         ],
-        "question": "Is there no hot water at all, or just not enough hot water?",
+        "question": "Is there no hot water at all, or just not enough?",
         "tags": ["water_heater", "no_hot_water"],
     },
     {
@@ -284,7 +284,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "water heater drip",
             "leak from water heater",
         ],
-        "question": "Is the leak coming from the tank itself or the pipes/valves above it?",
+        "question": "Is it leaking from the tank itself, or from pipes/valves above it?",
         "tags": ["water_heater", "leak"],
     },
     {
@@ -306,7 +306,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "weak water pressure",
             "trickle",
         ],
-        "question": "Is the low pressure at one fixture or throughout the house?",
+        "question": "Is the low pressure at one fixture, or throughout the house?",
         "tags": ["pressure", "low"],
     },
     {
@@ -360,7 +360,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "cloudy water",
             "discolored water",
         ],
-        "question": "Is the discoloration only on hot water, or both hot and cold?",
+        "question": "Is it only on hot water, or both hot and cold?",
         "tags": ["water_quality"],
     },
     {
@@ -373,7 +373,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "fridge leak",
             "ice maker leak",
         ],
-        "question": "Is the leak at the appliance itself or the supply line behind it?",
+        "question": "Is the leak at the appliance, or the supply line behind it?",
         "tags": ["appliance", "leak"],
     },
     {
@@ -394,7 +394,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "irrigation leak",
             "sprinkler line",
         ],
-        "question": "Is the leak in a sprinkler head or an underground line?",
+        "question": "Is the leak at a sprinkler head, or in an underground line?",
         "tags": ["irrigation", "leak"],
     },
     {
@@ -404,7 +404,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "softener leak",
             "softener not working",
         ],
-        "question": "Is the softener leaking, or are you noticing hard water symptoms?",
+        "question": "Is it leaking, or are you noticing hard water symptoms?",
         "tags": ["softener"],
     },
     {
@@ -436,7 +436,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "tub handle",
             "shower leak",
         ],
-        "question": "Is the leak coming from the shower valve/handle or the shower head?",
+        "question": "Is it leaking from the shower valve/handle, or from the shower head?",
         "tags": ["shower", "leak"],
     },
     {
@@ -456,7 +456,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "backflow preventer",
             "backflow test",
         ],
-        "question": "Is this for a backflow test, repair, or a leak at the device?",
+        "question": "Is this for a backflow test, a repair, or a leak at the device?",
         "tags": ["backflow"],
     },
     {
@@ -466,7 +466,7 @@ ISSUE_DECISION_TREE: List[Dict[str, Any]] = [
             "well water",
             "pump cycling",
         ],
-        "question": "Is the well pump running constantly, or not turning on at all?",
+        "question": "Is the pump running constantly, or not turning on at all?",
         "tags": ["well_pump"],
     },
 ]
@@ -767,7 +767,7 @@ class PlumberCallGraph:
 
         next_question_override: Optional[str] = None
         if state.model_dump().get("address_needs_correction"):
-            next_question_override = "Sorry about that—what’s the correct city and ZIP?"
+            next_question_override = "Sorry about that - what's the correct city and ZIP?"
             state = self.merge_state_node(state, {"address_needs_correction": False})
 
         issue_followup_question = self._issue_followup_question(state, turn_text)
@@ -942,7 +942,7 @@ class PlumberCallGraph:
         asked_issue_followup = False
         last_question = str(state.model_dump().get("last_question") or "").strip()
         if self._is_repeat_request(turn_text) and last_question:
-            return f"Sure — {last_question}", mitigation_lines, after_hours_notice, asked_issue_followup
+            return f"Sure - {last_question}", mitigation_lines, after_hours_notice, asked_issue_followup
 
         if not business_open and not state.model_dump().get("after_hours_notified"):
             after_hours_notice = (
@@ -981,9 +981,9 @@ class PlumberCallGraph:
             )
 
         if not state.last_confirmed_summary:
-            return "Does that all look correct?", mitigation_lines, after_hours_notice, asked_issue_followup
+            return "Does that sound right?", mitigation_lines, after_hours_notice, asked_issue_followup
 
-        return "Is there anything else we can help with?", mitigation_lines, after_hours_notice, asked_issue_followup
+        return "Is there anything else I can help with today?", mitigation_lines, after_hours_notice, asked_issue_followup
 
     def tool_router_node(self, state: CallState) -> List[ToolAction]:
         actions: List[ToolAction] = []
@@ -1067,7 +1067,7 @@ class PlumberCallGraph:
         return FinalSummary(sms_summary=sms[:160], dashboard_summary=dashboard, tags=tags)
 
     def _emergency_mitigation(self) -> List[str]:
-        empathy = "I'm sorry you're dealing with that."
+        empathy = "I'm sorry - that sounds stressful."
         if self.vertical_type == "electrician":
             return [
                 empathy,
@@ -1082,8 +1082,8 @@ class PlumberCallGraph:
             ]
         return [
             empathy,
-            "If water is actively leaking, please shut off the main water valve if it's safe.",
-            "Avoid any areas where water is near electrical outlets.",
+            "If it's safe, shut off the main water valve.",
+            "Please avoid areas where water is near electrical outlets.",
         ]
 
     def _pricing_question(self, text: str) -> bool:
@@ -1132,18 +1132,18 @@ class PlumberCallGraph:
 
     def _question_for_field(self, field_name: str, repeat_count: int = 0) -> Optional[str]:
         questions = {
-            "issue_summary": "What's going on with the plumbing?",
-            "service_address_line1": "What's the service address? Include unit if there is one.",
-            "service_address_postal_code": "And what's the city, state, and ZIP code?",
-            "callback_number": "What's the best callback number?",
-            "caller_name": "And your name?",
+            "issue_summary": "Can you tell me what's going on with the plumbing?",
+            "service_address_line1": "What's the service address? If there's a unit, include that too.",
+            "service_address_postal_code": "And what's the city, state, and ZIP?",
+            "callback_number": "What's the best number to reach you?",
+            "caller_name": "And your full name?",
             "availability_window": "What time window works best for you?",
         }
         if repeat_count >= 3:
             recovery = {
-                "caller_name": "No problem - please say your first and last name slowly.",
-                "callback_number": "No rush - please say the best callback number digit by digit.",
-                "service_address_line1": "No problem - please give just the street number and street name first.",
+                "caller_name": "No problem - can you say your first and last name slowly?",
+                "callback_number": "No rush - can you say the best callback number digit by digit?",
+                "service_address_line1": "No problem - can you give just the street number and street name first?",
                 "service_address_postal_code": "Please share the city, state, and 5-digit ZIP.",
             }
             if field_name in recovery:
@@ -1151,7 +1151,7 @@ class PlumberCallGraph:
         if repeat_count >= 1:
             variants = {
                 "caller_name": "Could I get your full name for the ticket?",
-                "callback_number": "What number should the dispatcher call you back on?",
+                "callback_number": "What number should our dispatcher call you back on?",
                 "service_address_line1": "Can you share the street address where service is needed?",
                 "service_address_postal_code": "What city, state, and ZIP should I put on the request?",
             }
@@ -1161,7 +1161,7 @@ class PlumberCallGraph:
 
     def _address_confirmation_question(self, state: CallState) -> str:
         address = state.pending_address_confirmation or self._format_address(state)
-        return f"Just to confirm, is the service address {address}?"
+        return f"Just to confirm, I have the service address as {address}. Is that right?"
 
     def _build_capture_lead_payload(self, state: CallState) -> Optional[Dict[str, Any]]:
         if not state.caller_name and not state.callback_number:
@@ -1248,7 +1248,7 @@ class PlumberCallGraph:
         category = self._issue_category_from_text(combined)
         if category and category.get("question"):
             return str(category["question"])
-        return "Can you tell me a little more about what's happening?"
+        return "Can you tell me a little more about what's happening there?"
 
     def _should_skip_issue_followup(self, state: CallState) -> bool:
         if state.issue_details:
