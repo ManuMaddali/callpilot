@@ -15,6 +15,7 @@ from app.services.call_state import (
     CallUrgency,
     ServiceAddress,
     compute_missing_fields,
+    has_service_address,
     merge_state,
     normalize_urgency,
 )
