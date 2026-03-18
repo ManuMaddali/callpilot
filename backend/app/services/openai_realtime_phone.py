@@ -366,7 +366,11 @@ class PhoneRealtimeBridge:
         self._fallback_to_openai_audio = False
         self._elevenlabs_response_ids: set[str] = set()
         self._last_meaningful_transcript_at: Optional[float] = None
+        self._last_transcript_text: Optional[str] = None
+        self._last_transcript_at: Optional[float] = None
         self._last_agent_response_at: Optional[float] = None
+        self._last_agent_text: Optional[str] = None
+        self._last_agent_text_at: Optional[float] = None
         self._turn_lock = asyncio.Lock()
         self._finalize_lock = asyncio.Lock()
         self._finalize_generation = 0
@@ -1274,6 +1278,26 @@ class PhoneRealtimeBridge:
         if ascii_alnum >= 3 and len(cleaned) >= 3:
             return True
         return False
+
+    def _is_duplicate_transcript(self, text: str, window_s: float = 2.5) -> bool:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return True
+        last_text = (self._last_transcript_text or "").strip()
+        if not last_text:
+            return False
+        if cleaned.lower() != last_text.lower():
+            return False
+        if self._last_transcript_at is None:
+            return False
+        return (time.monotonic() - self._last_transcript_at) <= window_s
+
+    def _tts_response_delay_seconds(self, response_id: str) -> float:
+        if response_id == "greeting":
+            return 0.0
+        base = 0.45
+        jitter = random.uniform(0.0, 0.35)
+        return base + jitter
 
     def _build_capture_lead_tool(self) -> Dict[str, Any]:
         return {
@@ -3294,7 +3318,7 @@ class PhoneRealtimeBridge:
                         if not text:
                             text = "".join(self._caller_tx_buffers.pop(key, [])).strip()
                         cleaned = (text or "").strip()
-                        if cleaned and self._is_meaningful_transcript(cleaned):
+                        if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
                             turn = self._pending_turn_number or self._turn_counter
                             metrics = self._turn_metrics.setdefault(turn, {})
                             speech_stopped_at = metrics.get("speech_stopped_at")
@@ -3306,6 +3330,8 @@ class PhoneRealtimeBridge:
                             self._has_caller_transcript = True
                             self._awaiting_first_user_turn = False
                             self._last_meaningful_transcript_at = time.monotonic()
+                            self._last_transcript_text = cleaned
+                            self._last_transcript_at = time.monotonic()
                             logger.info(
                                 "Caller transcript done",
                                 extra={
@@ -3318,6 +3344,11 @@ class PhoneRealtimeBridge:
                             )
                             if self._call_graph_enabled:
                                 await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
+                        elif cleaned and self._is_duplicate_transcript(cleaned):
+                            logger.info(
+                                "Ignoring duplicate caller transcript",
+                                extra={"call_id": self.call_id, "text": cleaned[:120]},
+                            )
                         elif cleaned:
                             logger.info(
                                 "Ignoring non-meaningful caller transcript",
@@ -3358,17 +3389,24 @@ class PhoneRealtimeBridge:
                                         break
                             if transcript_text:
                                 cleaned = str(transcript_text).strip()
-                                if cleaned and self._is_meaningful_transcript(cleaned):
+                                if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
                                     self._write_convo_line("CALLER", cleaned)
                                     self._has_caller_transcript = True
                                     self._awaiting_first_user_turn = False
                                     self._last_meaningful_transcript_at = time.monotonic()
+                                    self._last_transcript_text = cleaned
+                                    self._last_transcript_at = time.monotonic()
                                     logger.info(
                                         "Caller transcript from conversation item",
                                         extra={"call_id": self.call_id, "text": cleaned[:200]},
                                     )
                                     if item_id:
                                         self._caller_transcript_item_ids.add(item_id)
+                                elif cleaned and self._is_duplicate_transcript(cleaned):
+                                    logger.info(
+                                        "Ignoring duplicate caller transcript (item)",
+                                        extra={"call_id": self.call_id, "text": cleaned[:120]},
+                                    )
                                 elif cleaned:
                                     logger.info(
                                         "Ignoring non-meaningful caller transcript (item)",
@@ -3722,6 +3760,14 @@ class PhoneRealtimeBridge:
                     extra={"call_id": self.call_id, "response_id": response_id},
                 )
                 return
+            last_text = (self._last_agent_text or "").strip()
+            if last_text and last_text.lower() == (text or "").strip().lower():
+                if self._last_agent_text_at and (time.monotonic() - self._last_agent_text_at) <= 3.0:
+                    logger.info(
+                        "Skipping ElevenLabs TTS; duplicate response text",
+                        extra={"call_id": self.call_id, "response_id": response_id},
+                    )
+                    return
         if response_id in self._elevenlabs_response_ids:
             return
         if self._elevenlabs is None:
@@ -3741,6 +3787,8 @@ class PhoneRealtimeBridge:
                 name=f"elevenlabs_tts_{self.call_id}",
             )
             self._last_agent_response_at = time.monotonic()
+            self._last_agent_text = text
+            self._last_agent_text_at = time.monotonic()
 
     async def _run_elevenlabs_tts(
         self,
@@ -3766,6 +3814,9 @@ class PhoneRealtimeBridge:
         log_call_event(self.call_id, "elevenlabs_tts_start", {"response_id": response_id})
 
         try:
+            delay_s = self._tts_response_delay_seconds(response_id)
+            if delay_s > 0:
+                await asyncio.sleep(delay_s)
             async for chunk in self._elevenlabs.stream(text):
                 if cancel_event.is_set():
                     break
