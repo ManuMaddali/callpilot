@@ -364,6 +364,7 @@ class PhoneRealtimeBridge:
         self._elevenlabs_cancel_event: Optional[asyncio.Event] = None
         self._elevenlabs_lock = asyncio.Lock()
         self._fallback_to_openai_audio = False
+        self._elevenlabs_response_ids: set[str] = set()
         self._turn_lock = asyncio.Lock()
         self._finalize_lock = asyncio.Lock()
         self._finalize_generation = 0
@@ -3177,7 +3178,7 @@ class PhoneRealtimeBridge:
                             self._session_audio_format_logged = True
                     continue
 
-                if event_type == "response.output_text.delta":
+                if event_type in {"response.output_text.delta", "response.text.delta"}:
                     delta_text = payload.get("delta")
                     response_id = payload.get("response_id")
                     if delta_text and response_id:
@@ -3185,7 +3186,7 @@ class PhoneRealtimeBridge:
                         log_call_event(self.call_id, "model_response_text", {"delta": delta_text})
                     continue
 
-                if event_type == "response.output_text.done":
+                if event_type in {"response.output_text.done", "response.text.done"}:
                     response_id = payload.get("response_id")
                     if not response_id:
                         continue
@@ -3411,6 +3412,8 @@ class PhoneRealtimeBridge:
                                 turn=self._last_turn_number or self._pending_turn_number or self._turn_counter,
                             )
                             self._agent_transcript_written_for_response_ids.add(response_id)
+                            if self._use_elevenlabs_tts:
+                                await self._start_elevenlabs_tts(fallback_text, response_id)
                     self._model_response_in_flight = False
                     handled = await self._handle_tool_calls_from_payload(openai_ws, payload)
                     if handled:
@@ -3459,6 +3462,8 @@ class PhoneRealtimeBridge:
                                 turn=self._last_turn_number or self._pending_turn_number or self._turn_counter,
                             )
                             self._agent_transcript_written_for_response_ids.add(response_id)
+                            if self._use_elevenlabs_tts:
+                                await self._start_elevenlabs_tts(fallback_text, response_id)
                     self._model_response_in_flight = False
                     handled = await self._handle_tool_calls_from_payload(openai_ws, payload)
                     if handled:
@@ -3652,6 +3657,8 @@ class PhoneRealtimeBridge:
     async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
         if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
             return
+        if response_id in self._elevenlabs_response_ids:
+            return
         if self._elevenlabs is None:
             logger.warning(
                 "ElevenLabs TTS unavailable (missing configuration)",
@@ -3660,6 +3667,7 @@ class PhoneRealtimeBridge:
             return
 
         async with self._elevenlabs_lock:
+            self._elevenlabs_response_ids.add(response_id)
             await self._cancel_elevenlabs_tts("superseded")
             cancel_event = asyncio.Event()
             self._elevenlabs_cancel_event = cancel_event
