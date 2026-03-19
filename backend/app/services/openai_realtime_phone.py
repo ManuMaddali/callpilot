@@ -991,7 +991,7 @@ class PhoneRealtimeBridge:
 
             for action in result.tool_actions:
                 if action.name == "end_call":
-                    if self._end_call_triggered or result.required_missing_fields:
+                    if not self._should_allow_end_call(result.required_missing_fields):
                         continue
                     self._end_call_triggered = True
                 tool_result = await self._execute_tool_action(action)
@@ -1043,6 +1043,33 @@ class PhoneRealtimeBridge:
                     "required_missing_fields": result.required_missing_fields,
                 },
             )
+
+    def _should_allow_end_call(self, required_missing_fields: List[str]) -> bool:
+        if self._end_call_triggered:
+            return False
+        if required_missing_fields:
+            return False
+        if not self._agent_asked_anything_else():
+            logger.info(
+                "Skipping end_call: no anything-else prompt",
+                extra={"call_id": self.call_id},
+            )
+            return False
+        return True
+
+    def _agent_asked_anything_else(self) -> bool:
+        last_text = (self._last_agent_text or "").lower()
+        if not last_text:
+            return False
+        phrases = (
+            "anything else",
+            "anything i can help",
+            "anything i can do",
+            "anything more",
+            "need anything else",
+            "need anything more",
+        )
+        return any(phrase in last_text for phrase in phrases)
 
     async def _maybe_send_guardrail_update(
         self,
