@@ -26,6 +26,13 @@ ADDRESS_MISSING_FIELDS = {
     "service_address_postal_code",
     "service_address_confirm",
 }
+REQUIRED_FIELDS = {
+    "issue_summary",
+    "service_address_line1",
+    "service_address_postal_code",
+    "caller_name",
+    "callback_number",
+}
 
 EMERGENCY_KEYWORDS = {
     "plumber": [
@@ -540,6 +547,19 @@ class GraphStepResult:
 
 
 @dataclass
+class BackgroundExtractResult:
+    state: CallState
+    state_patch: Dict[str, Any]
+    tool_actions: List[ToolAction]
+    missing_fields: List[str]
+    required_missing_fields: List[str]
+    end_call_requested: bool
+    path: str = "fast"
+    llm_calls: int = 0
+    llm_latency_ms: Optional[int] = None
+
+
+@dataclass
 class FinalSummary:
     sms_summary: str
     dashboard_summary: str
@@ -839,6 +859,77 @@ class PlumberCallGraph:
             tool_actions=tool_actions,
             agent_text=agent_text,
             next_question=next_question,
+            path=path,
+            llm_calls=llm_calls,
+            llm_latency_ms=llm_latency_ms,
+        )
+
+    def background_extract(
+        self,
+        turn_text: str,
+        state: CallState,
+        business_open: bool,
+        timezone: str,
+    ) -> BackgroundExtractResult:
+        state = self.ingest_turn(turn_text, state)
+        cleaned_turn = (turn_text or "").strip()
+        turn_intent = self._classify_turn_intent(cleaned_turn)
+        fast_emergency = bool(self._detect_emergency_triggers(cleaned_turn.lower())) if cleaned_turn else False
+        use_llm = self._should_use_llm(cleaned_turn, state)
+        llm_calls = 0
+        llm_latency_ms: Optional[int] = None
+        path = "fast"
+        extracted: Dict[str, Any] = {}
+
+        if fast_emergency or self.fast_mode or not use_llm:
+            extracted = self._extract_fields_fallback(turn_text)
+        else:
+            path = "slow"
+            llm_calls = 1
+            llm_start = time.monotonic()
+            extracted = self.extract_fields_llm(turn_text)
+            llm_latency_ms = int((time.monotonic() - llm_start) * 1000)
+            if not extracted:
+                extracted = self._extract_fields_fallback(turn_text)
+
+        state = self.merge_state_node(state, extracted)
+        issue_text_for_tags = " ".join(
+            filter(None, [turn_text, state.issue_summary, state.issue_details or ""])
+        )
+        issue_category = self._issue_category_from_text(issue_text_for_tags)
+        if issue_category:
+            existing_tags = state.symptoms_tags or []
+            merged_tags = list(dict.fromkeys(existing_tags + issue_category.get("tags", [])))
+            if merged_tags:
+                state = self.merge_state_node(state, {"symptoms_tags": merged_tags})
+        state = self.classify_urgency_node(state, turn_text)
+
+        missing_fields = compute_missing_fields(state, state.urgency)
+        tool_events = _coerce_tool_events(state.tool_events)
+        if any(field in ADDRESS_MISSING_FIELDS for field in missing_fields):
+            if self._address_already_captured(tool_events):
+                missing_fields = [field for field in missing_fields if field not in ADDRESS_MISSING_FIELDS]
+                state = self.merge_state_node(state, {"address_confirmed": True})
+
+        state = self.merge_state_node(state, {"missing_fields": missing_fields, "last_turn_intent": turn_intent})
+        state = self.merge_state_node(state, {"dispatch_ready": self._compute_dispatch_ready(state, missing_fields)})
+        if "service_address_confirm" in missing_fields and not state.pending_address_confirmation:
+            state = self.merge_state_node(state, {"pending_address_confirmation": self._format_address(state)})
+
+        required_missing_fields = self._required_missing_fields(state, missing_fields)
+        end_call_requested = self._should_end_call_background(cleaned_turn, required_missing_fields)
+
+        tool_actions = self.tool_router_node(state)
+        if end_call_requested:
+            tool_actions.append(ToolAction(name="end_call", payload={"farewell_already_spoken": False}))
+
+        return BackgroundExtractResult(
+            state=state,
+            state_patch=state.model_dump(),
+            tool_actions=tool_actions,
+            missing_fields=missing_fields,
+            required_missing_fields=required_missing_fields,
+            end_call_requested=end_call_requested,
             path=path,
             llm_calls=llm_calls,
             llm_latency_ms=llm_latency_ms,
@@ -1498,14 +1589,19 @@ class PlumberCallGraph:
         cleaned = turn_text.strip().strip(".")
         payload: Dict[str, Any] = {}
 
-        if "your name" in lowered_question and cleaned and len(cleaned.split()) <= 3:
+        name_question = (
+            "your name" in lowered_question
+            or "full name" in lowered_question
+            or "first and last name" in lowered_question
+        )
+        if name_question and cleaned and len(cleaned.split()) <= 3:
             if (
                 not _extract_phone(cleaned)
                 and not any(char.isdigit() for char in cleaned)
                 and not _looks_like_non_name_response(cleaned.lower())
             ):
                 payload["caller_name"] = cleaned
-        if "your name" in lowered_question and not payload.get("caller_name"):
+        if name_question and not payload.get("caller_name"):
             any_name_match = re.search(
                 r"\bmy name is\s+([a-z][a-z\-'`]*(?:\s+[a-z][a-z\-'`]*){0,5})\b",
                 cleaned,
@@ -1624,6 +1720,27 @@ class PlumberCallGraph:
         if not self._has_extractable_fields(cleaned) and not state.issue_summary:
             return True
         return False
+
+    def _required_missing_fields(
+        self,
+        state: CallState,
+        missing_fields: Optional[List[str]] = None,
+    ) -> List[str]:
+        missing = missing_fields or compute_missing_fields(state, state.urgency)
+        return [field for field in missing if field in REQUIRED_FIELDS]
+
+    def required_missing_fields(
+        self,
+        state: CallState,
+        missing_fields: Optional[List[str]] = None,
+    ) -> List[str]:
+        return self._required_missing_fields(state, missing_fields)
+
+    def _should_end_call_background(self, text: str, required_missing_fields: List[str]) -> bool:
+        cleaned = (text or "").strip()
+        if not cleaned or required_missing_fields:
+            return False
+        return self._is_hard_end_intent(cleaned)
 
     def _is_end_call_intent(self, text: str) -> bool:
         normalized = _normalize_intent_text(text)

@@ -451,6 +451,15 @@ class PhoneRealtimeBridge:
             "true",
             "yes",
         }
+        openai_first_env = (os.getenv("CALL_GRAPH_OPENAI_FIRST") or "").strip().lower()
+        self._openai_first_mode = openai_first_env not in {"0", "false", "no"}
+        self._call_graph_lock = asyncio.Lock()
+        self._guardrail_turns_since_update = 0
+        self._guardrail_last_missing_fields: List[str] = []
+        self._guardrail_last_sent_turn: Optional[int] = None
+        self._guardrail_turn_threshold = int(os.getenv("CALL_GRAPH_GUARDRAIL_TURNS") or 2)
+        self._guardrail_instructions: Optional[str] = None
+        self._end_call_triggered = False
 
     def _identity_preamble(self) -> str:
         business_name = self.business_name or "our office"
@@ -686,6 +695,11 @@ class PhoneRealtimeBridge:
                 fast_mode=self._fast_mode,
             )
             self._call_state = self._load_call_state()
+            self._guardrail_turns_since_update = 0
+            self._guardrail_last_missing_fields = []
+            self._guardrail_last_sent_turn = None
+            self._guardrail_instructions = None
+            self._end_call_triggered = False
 
         logger.debug(
             "Built realtime session instructions preview",
@@ -901,6 +915,187 @@ class PhoneRealtimeBridge:
             )
             fallback_text = "Sorry - one moment while I pull that up. What's the service address?"
             await self._send_agent_text(openai_ws, fallback_text)
+
+    async def _handle_plumber_background_turn_safe(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn_text: str,
+        turn_number: int,
+    ) -> None:
+        if not (self._call_graph_enabled and self._call_graph and self._openai_first_mode):
+            return
+        try:
+            await self._handle_plumber_background_turn(openai_ws, turn_text, turn_number)
+        except Exception as exc:
+            logger.exception(
+                "Call graph background turn failed",
+                extra={"call_id": self.call_id, "turn": turn_number, "error": str(exc)},
+            )
+            log_call_event(
+                self.call_id,
+                "call_graph_background_error",
+                {
+                    "turn": turn_number,
+                    "error": str(exc),
+                    "traceback": traceback.format_exc(),
+                },
+            )
+
+    async def _handle_plumber_background_turn(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn_text: str,
+        turn_number: int,
+    ) -> None:
+        if not (self._call_graph_enabled and self._call_graph):
+            return
+        async with self._call_graph_lock:
+            prev_state = self._call_state
+            prev_required_missing = self._call_graph.required_missing_fields(prev_state)
+
+            business_tz = (
+                self.business_timezone
+                or (self._agent_config.timezone if self._agent_config else None)
+                or "America/New_York"
+            )
+            business_open = True
+            if self._agent_config:
+                try:
+                    now_local = datetime.now(tz=ZoneInfo(business_tz))
+                except Exception:
+                    now_local = datetime.now(timezone.utc)
+                business_open = phone_agent_service.is_business_open_now(self._agent_config, now=now_local)
+                logger.info(
+                    "Business hours check",
+                    extra={
+                        "call_id": self.call_id,
+                        "timezone": business_tz,
+                        "now_local": now_local.isoformat(),
+                        "opening_hour": getattr(self._agent_config, "opening_hour", None),
+                        "closing_hour": getattr(self._agent_config, "closing_hour", None),
+                        "is_open": business_open,
+                    },
+                )
+
+            graph_start = time.monotonic()
+            result = await asyncio.to_thread(
+                self._call_graph.background_extract,
+                turn_text,
+                prev_state,
+                business_open,
+                business_tz,
+            )
+            graph_step_ms = int((time.monotonic() - graph_start) * 1000)
+            self._call_state = result.state
+            asyncio.create_task(self._persist_call_state_patch_async(result.state_patch, turn_number))
+
+            for action in result.tool_actions:
+                if action.name == "end_call":
+                    if self._end_call_triggered or result.required_missing_fields:
+                        continue
+                    self._end_call_triggered = True
+                tool_result = await self._execute_tool_action(action)
+                event = {
+                    "name": action.name,
+                    "payload": action.payload,
+                    "payload_hash": self._payload_hash(action.payload),
+                    "result": tool_result,
+                    "status": _tool_result_status(tool_result),
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                }
+                self._call_state = merge_state(self._call_state, {"tool_events": [event]})
+                asyncio.create_task(self._persist_tool_event_async(event, turn_number))
+
+            field_update = set(prev_required_missing) != set(result.required_missing_fields)
+            await self._maybe_send_guardrail_update(
+                openai_ws,
+                result.required_missing_fields,
+                turn_number,
+                field_update=field_update,
+            )
+
+            metrics = self._turn_metrics.get(turn_number, {})
+            log_call_event(
+                self.call_id,
+                "call_graph_background_metrics",
+                {
+                    "turn": turn_number,
+                    "transcription_ready_ms": metrics.get("transcription_ready_ms"),
+                    "graph_step_ms": graph_step_ms,
+                    "llm_calls": result.llm_calls,
+                    "llm_latency_ms": result.llm_latency_ms,
+                    "path": result.path,
+                    "missing_fields": result.missing_fields,
+                    "required_missing_fields": result.required_missing_fields,
+                },
+            )
+            logger.info(
+                "Call graph background metrics",
+                extra={
+                    "call_id": self.call_id,
+                    "turn": turn_number,
+                    "transcription_ready_ms": metrics.get("transcription_ready_ms"),
+                    "graph_step_ms": graph_step_ms,
+                    "llm_calls": result.llm_calls,
+                    "llm_latency_ms": result.llm_latency_ms,
+                    "path": result.path,
+                    "missing_fields": result.missing_fields,
+                    "required_missing_fields": result.required_missing_fields,
+                },
+            )
+
+    async def _maybe_send_guardrail_update(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        required_missing_fields: List[str],
+        turn_number: int,
+        *,
+        field_update: bool,
+    ) -> None:
+        if not self._call_graph_enabled or not self._openai_first_mode:
+            return
+        if not required_missing_fields:
+            self._guardrail_turns_since_update = 0
+            self._guardrail_last_missing_fields = []
+            if self._guardrail_instructions is not None:
+                self._guardrail_instructions = None
+                await self._send_guardrail_session_update(openai_ws)
+            return
+
+        if field_update:
+            self._guardrail_turns_since_update = 0
+        else:
+            self._guardrail_turns_since_update += 1
+
+        if self._guardrail_turns_since_update < self._guardrail_turn_threshold:
+            return
+        if (
+            required_missing_fields == self._guardrail_last_missing_fields
+            and self._guardrail_last_sent_turn == turn_number
+        ):
+            return
+        field_labels = {
+            "issue_summary": "what's going on with the plumbing",
+            "service_address_line1": "street address",
+            "service_address_postal_code": "city and ZIP",
+            "caller_name": "full name",
+            "callback_number": "best callback number",
+        }
+        missing_text = ", ".join(field_labels.get(field, field) for field in required_missing_fields)
+        self._guardrail_instructions = (
+            f"Missing required fields: {missing_text}. "
+            "At the end of your next response, ask for ONE of these fields in a friendly way."
+        )
+        await self._send_guardrail_session_update(openai_ws)
+        self._guardrail_last_missing_fields = list(required_missing_fields)
+        self._guardrail_last_sent_turn = turn_number
+        self._guardrail_turns_since_update = 0
+
+    async def _send_guardrail_session_update(self, openai_ws: WebSocketClientProtocol) -> None:
+        instructions = self._compose_realtime_instructions()
+        session_payload = self._build_session_payload(instructions)
+        event = {"type": "session.update", "session": session_payload}
+        await self._send_openai(openai_ws, event, source="session_update_guardrail")
 
     async def _execute_tool_action(self, action: ToolAction) -> Dict[str, Any]:
         self._ensure_agent_context()
@@ -1653,15 +1848,9 @@ class PhoneRealtimeBridge:
             )
         return normalized
 
-    async def _send_initial_session_update(self, openai_ws: WebSocketClientProtocol) -> None:
-        """
-        Configure the OpenAI session with the system prompt and audio settings.
-        """
-        self._openai_session_ready.clear()
-        self._ensure_agent_context()
-        base = self._session_instructions or (
-            "You are a helpful phone agent."
-        )
+    def _compose_realtime_instructions(self) -> str:
+        base = self._session_instructions or "You are a helpful phone agent."
+        openai_first = self._call_graph_enabled and self._openai_first_mode
 
         # CRITICAL OVERRIDES MUST COME FIRST so they win even if base prompt says “match caller language”
         overrides = (
@@ -1673,7 +1862,40 @@ class PhoneRealtimeBridge:
             "\n"
         )
 
-        # Then append the base system prompt AFTER overrides
+        flow_rules = (
+            "FLOW RULES (FOLLOW IN ORDER):\n"
+            "- Acknowledge urgency first.\n"
+            "- If the caller describes active leaking/flooding or other safety risk, give immediate mitigation steps before continuing intake.\n"
+            "- Mention after-hours status once.\n"
+            "- If asked about pricing, explain pricing depends on inspection and redirect back to intake.\n"
+            "- Do not generate long summaries; final summaries are handled after the call.\n"
+            "- Ask if they need anything else and wait for a clear no before the final farewell.\n"
+            "- After farewell, end the call.\n\n"
+        )
+        if openai_first:
+            flow_rules += (
+                "NATURALITY (OPENAI-FIRST):\n"
+                "- Keep responses conversational and human.\n"
+                "- If required intake fields are still missing, ask for ONE missing field at the end of your response.\n"
+                "- Do not repeat a question if the caller already answered it.\n\n"
+            )
+        else:
+            flow_rules += (
+                "NEXT QUESTION RULE: ask only the next missing required field. Never ask two questions in one turn.\n"
+                "- Track missing_fields and dispatch_ready as you collect details.\n"
+                "- Collect: name, phone, service address, and issue summary.\n"
+                "- Ask for availability window when appropriate.\n"
+                "TOOL USAGE:\n"
+                "- capture_lead only when (phone OR name) AND (zip OR city) is present.\n"
+                "- save_job_intake only when emergency minimum fields exist.\n"
+                "- create_service_request only after confirmation (except emergency shortcut).\n"
+                "HARD RULE: After delivering your final farewell, you MUST call the end_call tool.\n\n"
+            )
+
+        guardrail = ""
+        if self._guardrail_instructions:
+            guardrail = f"GUARDRAIL:\n{self._guardrail_instructions}\n\n"
+
         instructions = (
             f"{overrides}\n{base}\n\n"
             "TONE:\n"
@@ -1681,29 +1903,19 @@ class PhoneRealtimeBridge:
             "- Empathetic for urgent issues; acknowledge stress before asking questions.\n"
             "- Sound like a warm, human female receptionist; avoid robotic cadence.\n"
             "- Short, natural sentences with contractions.\n\n"
-            "FLOW RULES (FOLLOW IN ORDER):\n"
-            "- Acknowledge urgency first.\n"
-            "- If the caller describes active leaking/flooding or other safety risk, give immediate mitigation steps before continuing intake.\n"
-            "- Mention after-hours status once.\n"
-            "- NEXT QUESTION RULE: ask only the next missing required field. Never ask two questions in one turn.\n"
-            "- Track missing_fields and dispatch_ready as you collect details.\n"
-            "- Collect: name, phone, service address, and issue summary.\n"
-            "- Ask for availability window when appropriate.\n"
-            "- If asked about pricing, explain pricing depends on inspection and redirect back to intake.\n"
-            "- Do not generate long summaries; final summaries are handled after the call.\n"
-            "- Ask if they need anything else and wait for a clear no before the final farewell.\n"
-            "- After farewell, end the call.\n\n"
-            "TOOL USAGE:\n"
-            "- capture_lead only when (phone OR name) AND (zip OR city) is present.\n"
-            "- save_job_intake only when emergency minimum fields exist.\n"
-            "- create_service_request only after confirmation (except emergency shortcut).\n"
-            "HARD RULE: After delivering your final farewell, you MUST call the end_call tool.\n\n"
+            f"{flow_rules}"
+            f"{guardrail}"
             "This call may be recorded or transcribed for quality and service purposes.\n"
         )
+        return instructions
 
+    def _build_session_payload(self, instructions: str) -> Dict[str, Any]:
         input_audio_format = "g711_ulaw" if self._pcmu_loopback else "pcm16"
         output_audio_format = "g711_ulaw" if self._pcmu_loopback else "pcm16"
-        modalities = ["text", "audio"]
+        use_text_only = self._use_elevenlabs_tts and not self._fallback_to_openai_audio
+        modalities = ["text"] if use_text_only else ["text", "audio"]
+        openai_first = self._call_graph_enabled and self._openai_first_mode
+        create_response = True if openai_first else (False if self._call_graph_enabled else True)
         session_payload: Dict[str, Any] = {
             "model": self.model,
             "instructions": instructions,
@@ -1715,7 +1927,7 @@ class PhoneRealtimeBridge:
                 "threshold": 0.85,
                 "prefix_padding_ms": 500,
                 "silence_duration_ms": 700,
-                "create_response": False if self._call_graph_enabled else True,
+                "create_response": create_response,
             },
             "modalities": modalities,
             "tools": [] if self._call_graph_enabled else self._normalize_realtime_tools(self._tool_schemas or []),
@@ -1724,6 +1936,16 @@ class PhoneRealtimeBridge:
                 "language": "en",
             },
         }
+        return session_payload
+
+    async def _send_initial_session_update(self, openai_ws: WebSocketClientProtocol) -> None:
+        """
+        Configure the OpenAI session with the system prompt and audio settings.
+        """
+        self._openai_session_ready.clear()
+        self._ensure_agent_context()
+        instructions = self._compose_realtime_instructions()
+        session_payload = self._build_session_payload(instructions)
 
         event = {
             "type": "session.update",
@@ -1748,8 +1970,11 @@ class PhoneRealtimeBridge:
                 "call_id": self.call_id,
                 "model": self.model,
                 "pcmu_loopback": self._pcmu_loopback,
-                "input_audio_format": input_audio_format,
-                "output_audio_format": output_audio_format,
+                "input_audio_format": session_payload.get("input_audio_format"),
+                "output_audio_format": session_payload.get("output_audio_format"),
+                "modalities": session_payload.get("modalities"),
+                "create_response": (session_payload.get("turn_detection") or {}).get("create_response"),
+                "openai_first": self._call_graph_enabled and self._openai_first_mode,
             },
         )
         await self._send_openai(openai_ws, event, source="session_update")
@@ -3352,7 +3577,12 @@ class PhoneRealtimeBridge:
                                 },
                             )
                             if self._call_graph_enabled:
-                                await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
+                                if self._openai_first_mode:
+                                    asyncio.create_task(
+                                        self._handle_plumber_background_turn_safe(openai_ws, cleaned, turn)
+                                    )
+                                else:
+                                    await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
                         elif cleaned and self._is_duplicate_transcript(cleaned):
                             logger.info(
                                 "Ignoring duplicate caller transcript",
