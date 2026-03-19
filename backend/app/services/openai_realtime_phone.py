@@ -933,6 +933,15 @@ class PhoneRealtimeBridge:
     async def _send_agent_text(self, openai_ws: WebSocketClientProtocol, text: str) -> None:
         if not text:
             return
+        if self._use_elevenlabs_tts and not self._fallback_to_openai_audio:
+            response_id = f"call_graph_{uuid.uuid4().hex}"
+            logger.info(
+                "Call graph TTS direct",
+                extra={"call_id": self.call_id, "response_id": response_id},
+            )
+            await self._start_elevenlabs_tts(text, response_id)
+            self._model_response_in_flight = False
+            return
         instructions = (
             f"{self._identity_preamble()}\n"
             "Speak the following VERBATIM in English. Do not add extra questions.\n"

@@ -591,10 +591,24 @@ class PlumberCallGraph:
             llm_latency_ms = int((time.monotonic() - llm_start) * 1000)
             extracted = llm_payload.get("patch") or {}
             llm_assistant_text = llm_payload.get("assistant_text")
+            last_question_patch = self._extract_from_last_question(
+                turn_text, state.model_dump().get("last_question")
+            )
+            if last_question_patch:
+                merged = dict(extracted or {})
+                if "service_address" in last_question_patch:
+                    merged["service_address"] = _merge_address_dict(
+                        merged.get("service_address"),
+                        last_question_patch.get("service_address"),
+                    )
+                for key, value in last_question_patch.items():
+                    if key == "service_address":
+                        continue
+                    if merged.get(key) in (None, "") and value not in (None, ""):
+                        merged[key] = value
+                extracted = merged
             if not extracted:
-                extracted = self._extract_from_last_question(
-                    turn_text, state.model_dump().get("last_question")
-                )
+                extracted = last_question_patch or {}
 
         state = self.merge_state_node(state, extracted)
         issue_text_for_tags = " ".join(
