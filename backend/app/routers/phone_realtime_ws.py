@@ -125,8 +125,19 @@ async def _phone_realtime_ws_impl(
         await websocket.close(code=1008)
         return
 
+    headers = {key.lower(): value for key, value in websocket.headers.items()}
     await websocket.accept()
-    logger.info("Twilio WS connected", extra={"call_id": str(call_id)})
+    logger.info(
+        "Twilio WS connected",
+        extra={
+            "call_id": str(call_id),
+            "user_agent": headers.get("user-agent"),
+            "x_forwarded_for": headers.get("x-forwarded-for"),
+            "x_real_ip": headers.get("x-real-ip"),
+            "cf_connecting_ip": headers.get("cf-connecting-ip"),
+            "origin": headers.get("origin"),
+        },
+    )
 
     kb_entries = (
         db.query(PhoneKnowledgeEntry)
