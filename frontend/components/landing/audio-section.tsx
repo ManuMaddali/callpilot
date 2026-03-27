@@ -69,7 +69,7 @@ function AudioCard({
   isPlaying,
   onTogglePlay,
 }: {
-  sample: (typeof audioSamples)[0]
+  sample: (typeof audioSamples)[number]
   index: number
   isVisible: boolean
   isPlaying: boolean
