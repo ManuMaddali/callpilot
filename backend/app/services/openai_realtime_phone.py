@@ -2079,7 +2079,7 @@ class PhoneRealtimeBridge:
                 "type": "server_vad",
                 "threshold": 0.7,
                 "prefix_padding_ms": 500,
-                "silence_duration_ms": 700,
+                "silence_duration_ms": 1200,
                 "create_response": create_response,
             },
             "modalities": modalities,
@@ -3707,6 +3707,7 @@ class PhoneRealtimeBridge:
                         cleaned = (text or "").strip()
                         turn = self._pending_turn_number or self._turn_counter
                         if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
+                            was_first_user_turn = self._awaiting_first_user_turn
                             metrics = self._turn_metrics.setdefault(turn, {})
                             speech_stopped_at = metrics.get("speech_stopped_at")
                             if isinstance(speech_stopped_at, (int, float)):
@@ -3738,7 +3739,7 @@ class PhoneRealtimeBridge:
                                     )
                                 else:
                                     await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
-                            if self._server_vad_enabled and self._openai_first_mode:
+                            if was_first_user_turn and self._server_vad_enabled and self._openai_first_mode:
                                 asyncio.create_task(
                                     self._schedule_transcript_response_fallback(openai_ws, turn)
                                 )
@@ -3791,6 +3792,7 @@ class PhoneRealtimeBridge:
                             if transcript_text:
                                 cleaned = str(transcript_text).strip()
                                 if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
+                                    was_first_user_turn = self._awaiting_first_user_turn
                                     self._write_convo_line("CALLER", cleaned)
                                     self._has_caller_transcript = True
                                     self._awaiting_first_user_turn = False
@@ -3804,7 +3806,7 @@ class PhoneRealtimeBridge:
                                         extra={"call_id": self.call_id, "text": cleaned[:200]},
                                     )
                                     turn = self._pending_turn_number or self._turn_counter
-                                    if self._server_vad_enabled and self._openai_first_mode:
+                                    if was_first_user_turn and self._server_vad_enabled and self._openai_first_mode:
                                         asyncio.create_task(
                                             self._schedule_transcript_response_fallback(openai_ws, turn)
                                         )
