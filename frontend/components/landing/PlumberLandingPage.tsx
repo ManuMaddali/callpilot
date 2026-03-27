@@ -6,7 +6,6 @@ import { AnimatedBackground } from "@/components/landing/animated-background";
 import { CommandPalette } from "@/components/landing/command-palette";
 import { Hero } from "@/components/landing/hero";
 import { LiveStats } from "@/components/landing/live-stats";
-import { TrustBadges } from "@/components/landing/trust-badges";
 import { ProblemSection } from "@/components/landing/problem-section";
 import { FeaturesSection } from "@/components/landing/features-section";
 import { WorkflowSection } from "@/components/landing/workflow-section";
@@ -32,7 +31,6 @@ export default function PlumberLandingPage() {
       <main className="relative z-10">
         <Hero />
         <LiveStats />
-        <TrustBadges />
         <ROICalculator />
         <ProblemSection />
         <FeaturesSection />

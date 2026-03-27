@@ -291,7 +291,6 @@ export function Hero() {
             >
               <span>Powered by</span>
               <img src="/brand/elevenlabs-logo.svg" alt="ElevenLabs logo" className="h-3.5 w-auto object-contain opacity-95" />
-              <span className="font-medium text-cyan-300">ElevenLabs</span>
             </div>
           </div>
 
