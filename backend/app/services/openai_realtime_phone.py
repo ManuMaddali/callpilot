@@ -1330,9 +1330,6 @@ class PhoneRealtimeBridge:
 
     def _write_convo_line(self, role: str, text: str, turn: Optional[int] = None) -> None:
         # Always show role; always show turn if provided (even 0)
-        if role == "AGENT":
-            self._last_agent_text = text
-            self._last_agent_text_at = time.monotonic()
         if turn is None:
             self._transcript_recorder.add_line(role, f"{role}: {text}")
         else:
