@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Play, Pause, Volume2 } from "lucide-react"
 
+/** Drop MP3s in `frontend/public/demos/` (e.g. from ElevenLabs Studio export or TTS API). */
 const audioSamples = [
   {
     title: "Emergency Call",
@@ -10,6 +11,7 @@ const audioSamples = [
     duration: "1:24",
     transcript: "Caller reports active flooding in basement. AI identifies urgency and dispatches alert within 15 seconds.",
     color: "red",
+    audioSrc: "/demos/emergency-call.mp3",
   },
   {
     title: "Appointment Booking",
@@ -17,6 +19,7 @@ const audioSamples = [
     duration: "0:58",
     transcript: "AI schedules Tuesday 2pm appointment, confirms address, and sends confirmation text automatically.",
     color: "cyan",
+    audioSrc: "/demos/appointment-booking.mp3",
   },
   {
     title: "After-Hours Inquiry",
@@ -24,8 +27,9 @@ const audioSamples = [
     duration: "1:12",
     transcript: "Caller asks about pricing. AI provides general info and offers to schedule a callback during business hours.",
     color: "cyan",
+    audioSrc: "/demos/after-hours-inquiry.mp3",
   },
-]
+] as const
 
 function WaveformVisualizer({ isPlaying, color }: { isPlaying: boolean; color: string }) {
   const [bars, setBars] = useState<number[]>([0.3, 0.5, 0.7, 0.4, 0.8, 0.3, 0.6, 0.5, 0.4, 0.7, 0.5, 0.3])
@@ -121,6 +125,7 @@ export function AudioSection() {
   const [isVisible, setIsVisible] = useState(false)
   const [playingIndex, setPlayingIndex] = useState<number | null>(null)
   const sectionRef = useRef<HTMLElement>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -132,6 +137,30 @@ export function AudioSection() {
     if (sectionRef.current) observer.observe(sectionRef.current)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+
+    const onEnded = () => setPlayingIndex(null)
+    el.addEventListener("ended", onEnded)
+    return () => el.removeEventListener("ended", onEnded)
+  }, [])
+
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el) return
+
+    if (playingIndex === null) {
+      el.pause()
+      return
+    }
+
+    const sample = audioSamples[playingIndex]
+    el.pause()
+    el.src = sample.audioSrc
+    void el.play().catch(() => setPlayingIndex(null))
+  }, [playingIndex])
 
   const handleTogglePlay = (index: number) => {
     setPlayingIndex(playingIndex === index ? null : index)
@@ -173,6 +202,8 @@ export function AudioSection() {
             />
           ))}
         </div>
+
+        <audio ref={audioRef} className="hidden" preload="none" />
       </div>
     </section>
   )

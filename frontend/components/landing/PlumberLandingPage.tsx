@@ -9,7 +9,6 @@ import { LiveStats } from "@/components/landing/live-stats";
 import { TrustBadges } from "@/components/landing/trust-badges";
 import { ProblemSection } from "@/components/landing/problem-section";
 import { FeaturesSection } from "@/components/landing/features-section";
-import { AudioSection } from "@/components/landing/audio-section";
 import { WorkflowSection } from "@/components/landing/workflow-section";
 import { ROICalculator } from "@/components/landing/roi-calculator";
 import { PricingSection } from "@/components/landing/pricing-section";
@@ -34,11 +33,10 @@ export default function PlumberLandingPage() {
         <Hero />
         <LiveStats />
         <TrustBadges />
+        <ROICalculator />
         <ProblemSection />
         <FeaturesSection />
-        <AudioSection />
         <WorkflowSection />
-        <ROICalculator />
         <PricingSection />
         <CaseStudy />
         <IntegrationsSection />
