@@ -2,41 +2,29 @@
 
 import { useEffect, useRef, useState } from "react"
 
-type Integration = {
+type PoweredByBrand = {
   name: string
-  description: string
-  logoSrc?: string
-  logoAlt?: string
+  logoSrc: string
+  logoAlt: string
 }
 
-const integrations: Integration[] = [
-  { name: "Twilio", description: "Voice & SMS" },
-  { name: "ElevenLabs", description: "Voice AI", logoSrc: "/brand/elevenlabs-logo.svg", logoAlt: "ElevenLabs logo" },
-  { name: "ServiceTitan", description: "Dispatch" },
-  { name: "Housecall Pro", description: "Scheduling" },
-  { name: "Jobber", description: "CRM" },
-  { name: "QuickBooks", description: "Invoicing" },
-  { name: "Google Calendar", description: "Scheduling" },
+const poweredByBrands: PoweredByBrand[] = [
+  { name: "Twilio", logoSrc: "/brand/twilio-logo.svg", logoAlt: "Twilio logo" },
+  { name: "ElevenLabs", logoSrc: "/brand/elevenlabs-logo.svg", logoAlt: "ElevenLabs logo" },
+  { name: "OpenAI", logoSrc: "/brand/openai-logo.svg", logoAlt: "OpenAI logo" },
 ]
 
-function IntegrationLogo({ integration, index }: { integration: Integration; index: number }) {
-  const { name, logoSrc, logoAlt } = integration
-  const initials = name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
+function BrandLogo({ brand, index }: { brand: PoweredByBrand; index: number }) {
+  const { name, logoSrc, logoAlt } = brand
 
   return (
     <div
-      className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-sm font-medium text-muted-foreground group-hover:border-cyan-500/20 group-hover:bg-cyan-500/5 group-hover:text-cyan-400 transition-all duration-300"
+      className="group flex h-20 w-44 items-center justify-center rounded-2xl border border-white/[0.06] bg-white/[0.02] px-6 transition-all duration-300 hover:border-cyan-500/25 hover:bg-cyan-500/5"
       style={{ animationDelay: `${index * 100}ms` }}
+      aria-label={`${name} logo`}
+      title={name}
     >
-      {logoSrc ? (
-        <img src={logoSrc} alt={logoAlt ?? `${name} logo`} className="h-6 w-auto object-contain opacity-90" />
-      ) : (
-        initials
-      )}
+      <img src={logoSrc} alt={logoAlt} className="h-8 w-auto object-contain opacity-90 transition-opacity group-hover:opacity-100" />
     </div>
   )
 }
@@ -61,22 +49,14 @@ export function IntegrationsSection() {
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-px bg-gradient-to-r from-transparent via-cyan-500/10 to-transparent" />
 
       <div className="relative max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-14">
+        <div className="text-center max-w-2xl mx-auto mb-10">
           <h2
-            className={`text-3xl lg:text-4xl font-semibold tracking-tight transition-all duration-700 ${
+            className={`text-2xl lg:text-3xl font-semibold tracking-tight transition-all duration-700 ${
               isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
             }`}
           >
-            <span className="text-foreground">Works with your </span>
-            <span className="text-muted-foreground">existing tools.</span>
+            <span className="text-muted-foreground">Powered by</span>
           </h2>
-          <p
-            className={`mt-4 text-muted-foreground transition-all duration-700 delay-100 ${
-              isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-            }`}
-          >
-            CallPilot integrates seamlessly with the software you already use.
-          </p>
         </div>
 
         <div
@@ -84,32 +64,16 @@ export function IntegrationsSection() {
             isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
           }`}
         >
-          {integrations.map((integration, index) => (
+          {poweredByBrands.map((brand, index) => (
             <div
-              key={integration.name}
-              className={`group flex items-center gap-3 px-4 py-3 rounded-xl glass-card hover:border-cyan-500/20 transition-all duration-500 ${
-                isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-              }`}
-              style={{ transitionDelay: `${200 + index * 60}ms` }}
+              key={brand.name}
+              className={`transition-all duration-500 ${isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
+              style={{ transitionDelay: `${200 + index * 80}ms` }}
             >
-              <IntegrationLogo integration={integration} index={index} />
-              <div>
-                <div className="text-sm font-medium text-foreground group-hover:text-cyan-400 transition-colors">
-                  {integration.name}
-                </div>
-                <div className="text-xs text-muted-foreground">{integration.description}</div>
-              </div>
+              <BrandLogo brand={brand} index={index} />
             </div>
           ))}
         </div>
-
-        <p
-          className={`text-center text-sm text-muted-foreground mt-8 transition-all duration-700 delay-500 ${
-            isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-          }`}
-        >
-          More integrations coming soon. Request yours during onboarding.
-        </p>
       </div>
     </section>
   )
