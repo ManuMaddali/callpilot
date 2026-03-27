@@ -2,8 +2,16 @@
 
 import { useEffect, useRef, useState } from "react"
 
-const integrations = [
+type Integration = {
+  name: string
+  description: string
+  logoSrc?: string
+  logoAlt?: string
+}
+
+const integrations: Integration[] = [
   { name: "Twilio", description: "Voice & SMS" },
+  { name: "ElevenLabs", description: "Voice AI", logoSrc: "/brand/elevenlabs-logo.svg", logoAlt: "ElevenLabs logo" },
   { name: "ServiceTitan", description: "Dispatch" },
   { name: "Housecall Pro", description: "Scheduling" },
   { name: "Jobber", description: "CRM" },
@@ -11,7 +19,8 @@ const integrations = [
   { name: "Google Calendar", description: "Scheduling" },
 ]
 
-function IntegrationLogo({ name, index }: { name: string; index: number }) {
+function IntegrationLogo({ integration, index }: { integration: Integration; index: number }) {
+  const { name, logoSrc, logoAlt } = integration
   const initials = name
     .split(" ")
     .map((w) => w[0])
@@ -23,7 +32,11 @@ function IntegrationLogo({ name, index }: { name: string; index: number }) {
       className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-center text-sm font-medium text-muted-foreground group-hover:border-cyan-500/20 group-hover:bg-cyan-500/5 group-hover:text-cyan-400 transition-all duration-300"
       style={{ animationDelay: `${index * 100}ms` }}
     >
-      {initials}
+      {logoSrc ? (
+        <img src={logoSrc} alt={logoAlt ?? `${name} logo`} className="h-6 w-auto object-contain opacity-90" />
+      ) : (
+        initials
+      )}
     </div>
   )
 }
@@ -79,7 +92,7 @@ export function IntegrationsSection() {
               }`}
               style={{ transitionDelay: `${200 + index * 60}ms` }}
             >
-              <IntegrationLogo name={integration.name} index={index} />
+              <IntegrationLogo integration={integration} index={index} />
               <div>
                 <div className="text-sm font-medium text-foreground group-hover:text-cyan-400 transition-colors">
                   {integration.name}

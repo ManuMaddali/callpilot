@@ -282,6 +282,17 @@ export function Hero() {
                 <span>Emergency triage</span>
               </div>
             </div>
+
+            <div
+              className={`mt-5 inline-flex items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/5 px-3 py-1.5 text-xs text-cyan-100/90 opacity-0 ${
+                isVisible ? "animate-fade-in-up" : ""
+              }`}
+              style={{ animationDelay: "0.55s", animationFillMode: "forwards" }}
+            >
+              <span>Powered by</span>
+              <img src="/brand/elevenlabs-logo.svg" alt="ElevenLabs logo" className="h-3.5 w-auto object-contain opacity-95" />
+              <span className="font-medium text-cyan-300">ElevenLabs</span>
+            </div>
           </div>
 
           <div
