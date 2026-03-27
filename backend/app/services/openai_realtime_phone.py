@@ -462,6 +462,7 @@ class PhoneRealtimeBridge:
         self._guardrail_instructions: Optional[str] = None
         self._end_call_triggered = False
         self._silence_reprompted_turns: set[int] = set()
+        self._response_fallback_turns: set[int] = set()
 
     def _identity_preamble(self) -> str:
         business_name = self.business_name or "our office"
@@ -1420,6 +1421,42 @@ class PhoneRealtimeBridge:
             reprompt = f"{reprompt} Could you repeat that for me?"
         await self._send_agent_text(openai_ws, reprompt)
 
+    async def _schedule_transcript_response_fallback(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn: Optional[int],
+    ) -> None:
+        if not turn or turn <= 0:
+            return
+        if turn in self._response_fallback_turns:
+            return
+        self._response_fallback_turns.add(turn)
+        await asyncio.sleep(1.0)
+        if self._model_response_in_flight or self._is_elevenlabs_active():
+            return
+        if self._last_agent_text_at and (time.monotonic() - self._last_agent_text_at) < 1.0:
+            return
+        instructions = (
+            f"{self._identity_preamble()}\n"
+            "LANGUAGE: Respond ONLY in English. Do NOT translate. Do NOT use Spanish words.\n\n"
+            f"{self._response_prompt()}"
+        )
+        modalities = ["text"] if self._use_elevenlabs_tts and not self._fallback_to_openai_audio else ["text", "audio"]
+        payload = {
+            "type": "response.create",
+            "response": {
+                "modalities": modalities,
+                "instructions": instructions,
+                "temperature": 0.7,
+            },
+        }
+        logger.info(
+            "Transcript fallback response.create",
+            extra={"call_id": self.call_id, "turn": turn},
+        )
+        await self._send_openai(openai_ws, payload, source="transcript_fallback_response")
+        self._model_response_in_flight = True
+
     def _generate_call_summary(self, transcript_text: str) -> Optional[Dict[str, Any]]:
         cleaned = (transcript_text or "").strip()
         if not cleaned:
@@ -2043,7 +2080,7 @@ class PhoneRealtimeBridge:
             "voice": "shimmer",
             "turn_detection": {
                 "type": "server_vad",
-                "threshold": 0.85,
+                "threshold": 0.7,
                 "prefix_padding_ms": 500,
                 "silence_duration_ms": 700,
                 "create_response": create_response,
@@ -3682,6 +3719,8 @@ class PhoneRealtimeBridge:
                             self._write_convo_line("CALLER", cleaned, turn=turn)
                             self._has_caller_transcript = True
                             self._awaiting_first_user_turn = False
+                            self._has_received_user_speech = True
+                            self._user_audio_since_last_response = True
                             self._last_meaningful_transcript_at = time.monotonic()
                             self._last_transcript_text = cleaned
                             self._last_transcript_at = time.monotonic()
@@ -3702,6 +3741,10 @@ class PhoneRealtimeBridge:
                                     )
                                 else:
                                     await self._handle_plumber_turn_safe(openai_ws, cleaned, turn)
+                            if self._server_vad_enabled and self._openai_first_mode:
+                                asyncio.create_task(
+                                    self._schedule_transcript_response_fallback(openai_ws, turn)
+                                )
                         elif cleaned and self._is_duplicate_transcript(cleaned):
                             logger.info(
                                 "Ignoring duplicate caller transcript",
@@ -3754,6 +3797,8 @@ class PhoneRealtimeBridge:
                                     self._write_convo_line("CALLER", cleaned)
                                     self._has_caller_transcript = True
                                     self._awaiting_first_user_turn = False
+                                    self._has_received_user_speech = True
+                                    self._user_audio_since_last_response = True
                                     self._last_meaningful_transcript_at = time.monotonic()
                                     self._last_transcript_text = cleaned
                                     self._last_transcript_at = time.monotonic()
@@ -3761,6 +3806,11 @@ class PhoneRealtimeBridge:
                                         "Caller transcript from conversation item",
                                         extra={"call_id": self.call_id, "text": cleaned[:200]},
                                     )
+                                    turn = self._pending_turn_number or self._turn_counter
+                                    if self._server_vad_enabled and self._openai_first_mode:
+                                        asyncio.create_task(
+                                            self._schedule_transcript_response_fallback(openai_ws, turn)
+                                        )
                                     if item_id:
                                         self._caller_transcript_item_ids.add(item_id)
                                 elif cleaned and self._is_duplicate_transcript(cleaned):
