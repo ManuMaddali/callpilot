@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import time
 import uuid
 import traceback
@@ -460,6 +461,7 @@ class PhoneRealtimeBridge:
         self._guardrail_turn_threshold = int(os.getenv("CALL_GRAPH_GUARDRAIL_TURNS") or 2)
         self._guardrail_instructions: Optional[str] = None
         self._end_call_triggered = False
+        self._silence_reprompted_turns: set[int] = set()
 
     def _identity_preamble(self) -> str:
         business_name = self.business_name or "our office"
@@ -835,16 +837,17 @@ class PhoneRealtimeBridge:
             self._call_state = merge_state(self._call_state, {"tool_events": [event]})
             asyncio.create_task(self._persist_tool_event_async(event, turn_number))
 
-        if not (result.agent_text or "").strip():
+        safe_agent_text = self._sanitize_agent_utterance(result.agent_text or "")
+        if not safe_agent_text:
             raise ValueError("call_graph_empty_agent_text")
-        await self._send_agent_text(openai_ws, result.agent_text)
+        await self._send_agent_text(openai_ws, safe_agent_text)
         if turn_number not in self._agent_transcript_written_for_turns:
-            self._write_convo_line("AGENT", result.agent_text, turn=turn_number)
+            self._write_convo_line("AGENT", safe_agent_text, turn=turn_number)
             self._agent_transcript_written_for_turns.add(turn_number)
 
         if deferred_end_call_actions:
             # Let the farewell audio play before ending the call.
-            await asyncio.sleep(self._farewell_playback_delay_seconds(result.agent_text))
+            await asyncio.sleep(self._farewell_playback_delay_seconds(safe_agent_text))
             for action in deferred_end_call_actions:
                 tool_result = await self._execute_tool_action(action)
                 event = {
@@ -1153,7 +1156,8 @@ class PhoneRealtimeBridge:
             session.close()
 
     async def _send_agent_text(self, openai_ws: WebSocketClientProtocol, text: str) -> None:
-        if not text:
+        safe_text = self._sanitize_agent_utterance(text)
+        if not safe_text:
             return
         if self._use_elevenlabs_tts and not self._fallback_to_openai_audio:
             response_id = f"call_graph_{uuid.uuid4().hex}"
@@ -1161,13 +1165,13 @@ class PhoneRealtimeBridge:
                 "Call graph TTS direct",
                 extra={"call_id": self.call_id, "response_id": response_id},
             )
-            await self._start_elevenlabs_tts(text, response_id)
+            await self._start_elevenlabs_tts(safe_text, response_id)
             self._model_response_in_flight = False
             return
         instructions = (
             f"{self._identity_preamble()}\n"
             "Speak the following VERBATIM in English. Do not add extra questions.\n"
-            f"{text}"
+            f"{safe_text}"
         )
         modalities = ["text"] if self._use_elevenlabs_tts else ["text", "audio"]
         payload = {
@@ -1295,6 +1299,7 @@ class PhoneRealtimeBridge:
             "even if the caller speaks another language or explicitly asks you to. "
             "Before ending the call or offering dispatch, you must collect the service address and callback phone number. "
             "If either is missing, ask for them explicitly. "
+            "Ask at most ONE question per turn, and wait for the caller's reply before asking another question. "
             "For menu items, prices, hours, or location, rely only on the factual content from the system instructions "
             "and configuration. If you are not certain, say that you are not completely sure and suggest checking with "
             "staff or the website instead of guessing."
@@ -1324,10 +1329,96 @@ class PhoneRealtimeBridge:
 
     def _write_convo_line(self, role: str, text: str, turn: Optional[int] = None) -> None:
         # Always show role; always show turn if provided (even 0)
+        if role == "AGENT":
+            self._last_agent_text = text
+            self._last_agent_text_at = time.monotonic()
         if turn is None:
             self._transcript_recorder.add_line(role, f"{role}: {text}")
         else:
             self._transcript_recorder.add_line(role, f"[T{turn}] {role}: {text}")
+
+    @staticmethod
+    def _strip_code_fences(text: str) -> str:
+        stripped = (text or "").strip()
+        if stripped.startswith("```") and stripped.endswith("```"):
+            lines = stripped.splitlines()
+            if len(lines) >= 2:
+                return "\n".join(lines[1:-1]).strip()
+        return stripped
+
+    @staticmethod
+    def _looks_like_structured_payload(text: str) -> bool:
+        stripped = (text or "").strip()
+        if not stripped:
+            return False
+        lowered = stripped.lower()
+        suspicious_keys = (
+            '"customer_name"',
+            '"customer_phone"',
+            '"service_address"',
+            '"requested_time"',
+            '"details"',
+            '"order_type"',
+            '"callback_number"',
+            '"tool_events"',
+        )
+        if any(key in lowered for key in suspicious_keys):
+            return True
+        candidate = PhoneRealtimeBridge._strip_code_fences(stripped)
+        if candidate.startswith("{") and candidate.endswith("}"):
+            try:
+                parsed = json.loads(candidate)
+                return isinstance(parsed, (dict, list))
+            except Exception:
+                return False
+        return False
+
+    @staticmethod
+    def _enforce_single_question_text(text: str) -> str:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return ""
+        first_q = cleaned.find("?")
+        if first_q == -1:
+            return cleaned
+        prefix = cleaned[: first_q + 1]
+        suffix = cleaned[first_q + 1 :].replace("?", ".")
+        return f"{prefix}{suffix}".strip()
+
+    def _sanitize_agent_utterance(self, text: str) -> str:
+        cleaned = self._strip_code_fences(text)
+        if not cleaned:
+            return ""
+        if self._looks_like_structured_payload(cleaned):
+            logger.warning(
+                "Structured payload filtered from spoken output",
+                extra={"call_id": self.call_id, "preview": cleaned[:160]},
+            )
+            return "Thanks, I have your details. We will dispatch and follow up shortly."
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        return self._enforce_single_question_text(cleaned)
+
+    async def _maybe_send_silence_reprompt(
+        self,
+        openai_ws: WebSocketClientProtocol,
+        turn: Optional[int],
+    ) -> None:
+        if turn is None or turn <= 0:
+            return
+        if turn in self._silence_reprompted_turns:
+            return
+        if self._model_response_in_flight or self._is_elevenlabs_active():
+            return
+        if self._last_agent_text_at and (time.monotonic() - self._last_agent_text_at) < 1.2:
+            return
+        self._silence_reprompted_turns.add(turn)
+        reprompt = "I'm still here with you."
+        last_question = str(self._call_state.model_dump().get("last_question") or "").strip()
+        if last_question:
+            reprompt = f"{reprompt} {last_question}"
+        else:
+            reprompt = f"{reprompt} Could you repeat that for me?"
+        await self._send_agent_text(openai_ws, reprompt)
 
     def _generate_call_summary(self, transcript_text: str) -> Optional[Dict[str, Any]]:
         cleaned = (transcript_text or "").strip()
@@ -1893,6 +1984,7 @@ class PhoneRealtimeBridge:
             "FLOW RULES (FOLLOW IN ORDER):\n"
             "- Acknowledge urgency first.\n"
             "- If the caller describes active leaking/flooding or other safety risk, give immediate mitigation steps before continuing intake.\n"
+            "- Ask at most ONE question in each response, then stop and wait for the caller.\n"
             "- Mention after-hours status once.\n"
             "- If asked about pricing, explain pricing depends on inspection and redirect back to intake.\n"
             "- Do not generate long summaries; final summaries are handled after the call.\n"
@@ -3517,7 +3609,7 @@ class PhoneRealtimeBridge:
                         continue
 
                     chunks = self._response_text_buffers.pop(response_id, [])
-                    full_text = "".join(chunks).strip()
+                    full_text = self._sanitize_agent_utterance("".join(chunks).strip())
                     turn_id = self._response_turn_ids.get(response_id) or self._current_turn_id
                     logger.info(
                         "Model text output done",
@@ -3579,8 +3671,8 @@ class PhoneRealtimeBridge:
                         if not text:
                             text = "".join(self._caller_tx_buffers.pop(key, [])).strip()
                         cleaned = (text or "").strip()
+                        turn = self._pending_turn_number or self._turn_counter
                         if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
-                            turn = self._pending_turn_number or self._turn_counter
                             metrics = self._turn_metrics.setdefault(turn, {})
                             speech_stopped_at = metrics.get("speech_stopped_at")
                             if isinstance(speech_stopped_at, (int, float)):
@@ -3620,6 +3712,9 @@ class PhoneRealtimeBridge:
                                 "Ignoring non-meaningful caller transcript",
                                 extra={"call_id": self.call_id, "text": cleaned[:120]},
                             )
+                            await self._maybe_send_silence_reprompt(openai_ws, turn)
+                        else:
+                            await self._maybe_send_silence_reprompt(openai_ws, turn)
                     except Exception:
                         logger.warning(
                             "Failed to persist caller transcript",
@@ -3697,7 +3792,9 @@ class PhoneRealtimeBridge:
                     response_id = payload.get("response_id")
                     if not response_id:
                         continue
-                    transcript = "".join(self._response_transcript_buffers.pop(response_id, [])).strip()
+                    transcript = self._sanitize_agent_utterance(
+                        "".join(self._response_transcript_buffers.pop(response_id, [])).strip()
+                    )
                     if transcript and response_id not in self._agent_transcript_written_for_response_ids:
                         logger.info(
                             "Model audio transcript done",
@@ -3760,7 +3857,7 @@ class PhoneRealtimeBridge:
                         self._pending_turn_number = None
                     self._capture_tool_calls_from_response(response_payload)
                     if response_id and response_id not in self._agent_transcript_written_for_response_ids:
-                        fallback_text = _extract_response_text(response_payload)
+                        fallback_text = self._sanitize_agent_utterance(_extract_response_text(response_payload))
                         if fallback_text:
                             self._write_convo_line(
                                 "AGENT",
@@ -3810,7 +3907,7 @@ class PhoneRealtimeBridge:
                         self._pending_turn_number = None
                     self._capture_tool_calls_from_response(response_payload)
                     if response_id and response_id not in self._agent_transcript_written_for_response_ids:
-                        fallback_text = _extract_response_text(response_payload)
+                        fallback_text = self._sanitize_agent_utterance(_extract_response_text(response_payload))
                         if fallback_text:
                             self._write_convo_line(
                                 "AGENT",
@@ -4955,7 +5052,9 @@ class PhoneRealtimeBridge:
             self._state = ConversationState.IDLE
             return
 
-        min_user_audio_bytes = 6000
+        # First-turn gate should block obvious startup noise, but not real short
+        # utterances from anxious callers ("my pipe burst", "hello?").
+        min_user_audio_bytes = 1800
         if self._awaiting_first_user_turn and self._user_audio_bytes_since_last_response < min_user_audio_bytes:
             logger.info(
                 "Skipping commit: likely startup noise",
@@ -4987,8 +5086,8 @@ class PhoneRealtimeBridge:
         # - First caller turn stays strict to filter startup noise
         # - Subsequent turns allow short answers ("yes", "no") to proceed
         if self._awaiting_first_user_turn:
-            min_speech_ms = 650
-            min_audio_bytes = 12000
+            min_speech_ms = 220
+            min_audio_bytes = 2800
         else:
             min_speech_ms = 250
             min_audio_bytes = 4000
