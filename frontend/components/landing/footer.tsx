@@ -17,12 +17,15 @@ export function Footer() {
 
           <p className="text-sm text-muted-foreground">AI receptionist for plumbing companies.</p>
 
-          <div className="flex items-center gap-4 text-xs text-muted-foreground/80">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground/80">
             <Link href="/privacy" className="hover:text-foreground transition-colors">
               Privacy
             </Link>
             <Link href="/terms" className="hover:text-foreground transition-colors">
               Terms
+            </Link>
+            <Link href="/sms-consent" className="hover:text-foreground transition-colors">
+              SMS Consent
             </Link>
           </div>
 

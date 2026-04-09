@@ -33,7 +33,8 @@ export function Layout({ children }: { children: ReactNode }) {
       (isPlatformOwner && path.startsWith("/owner")) ||
       path === "/technology" ||
       path === "/privacy" ||
-      path === "/terms";
+      path === "/terms" ||
+      path === "/sms-consent";
 
     if (isAllowed) {
       return;
