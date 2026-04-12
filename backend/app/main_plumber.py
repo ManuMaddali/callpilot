@@ -36,27 +36,30 @@ def _build_cors_settings(settings) -> tuple[list[str], str | None]:
     if frontend_url and frontend_url not in allow_origins:
         allow_origins.append(frontend_url)
 
-    allow_origin_regex = settings.ALLOWED_ORIGIN_REGEX
-    if allow_origin_regex:
-        return allow_origins, allow_origin_regex
+    regex_parts: list[str] = []
+    if settings.ALLOWED_ORIGIN_REGEX:
+        regex_parts.append(f"(?:{settings.ALLOWED_ORIGIN_REGEX})")
+    # Explicitly allow this project's Vercel preview domains used by staging frontend builds.
+    regex_parts.append(r"(?:^https://plumberaiagent(?:-git-[a-z0-9-]+)?\.vercel\.app$)")
 
     parsed = urlparse(frontend_url)
     hostname = (parsed.hostname or "").lower()
     if not hostname.endswith(".vercel.app"):
         # Staging commonly uses Vercel preview URLs that are hard to enumerate.
         if str(settings.ENV.value).lower() == "staging":
-            return allow_origins, r"^https://[a-z0-9-]+\.vercel\.app$"
-        return allow_origins, None
+            regex_parts.append(r"(?:^https://[a-z0-9-]+\.vercel\.app$)")
+        return allow_origins, "|".join(regex_parts) if regex_parts else None
 
     project_slug = hostname[: -len(".vercel.app")].split("-git-")[0].strip()
     if not project_slug:
         if str(settings.ENV.value).lower() == "staging":
-            return allow_origins, r"^https://[a-z0-9-]+\.vercel\.app$"
-        return allow_origins, None
+            regex_parts.append(r"(?:^https://[a-z0-9-]+\.vercel\.app$)")
+        return allow_origins, "|".join(regex_parts) if regex_parts else None
 
     escaped_slug = re.escape(project_slug)
     auto_regex = rf"^https://{escaped_slug}(?:-git-[a-z0-9-]+)?\.vercel\.app$"
-    return allow_origins, auto_regex
+    regex_parts.append(f"(?:{auto_regex})")
+    return allow_origins, "|".join(regex_parts)
 
 
 def create_plumber_app() -> FastAPI:
