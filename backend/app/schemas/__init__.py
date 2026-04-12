@@ -618,6 +618,10 @@ class CallTraceRequiredDataOut(BaseModel):
     captured_count: int
     total_required: int
     all_captured: bool
+    field_states: Dict[str, str] = Field(default_factory=dict)
+    expected_fields: List[str] = Field(default_factory=list)
+    short_call: bool = False
+    insufficient_data: bool = False
 
 
 class CallTraceToolUsageOut(BaseModel):
@@ -640,6 +644,7 @@ class CallTraceEvalOut(BaseModel):
     required_data: CallTraceRequiredDataOut
     tool_usage: CallTraceToolUsageOut
     latency: CallTraceLatencyOut
+    context: Dict[str, Any] = Field(default_factory=dict)
     notes: List[str] = Field(default_factory=list)
     failure_tags: List[str] = Field(default_factory=list)
     top_failure_tags: List[str] = Field(default_factory=list)

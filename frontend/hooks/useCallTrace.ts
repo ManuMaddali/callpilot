@@ -89,6 +89,10 @@ export type CallTraceEval = {
     captured_count: number;
     total_required: number;
     all_captured: boolean;
+    field_states?: Record<string, string>;
+    expected_fields?: string[];
+    short_call?: boolean;
+    insufficient_data?: boolean;
   };
   tool_usage: {
     tool_invoked: boolean;
@@ -102,6 +106,7 @@ export type CallTraceEval = {
     max_silence_seconds: number;
     long_silence: boolean;
   };
+  context?: Record<string, unknown>;
   notes: string[];
   failure_tags: string[];
   top_failure_tags: string[];

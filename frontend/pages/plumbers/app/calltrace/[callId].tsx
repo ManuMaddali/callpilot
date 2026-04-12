@@ -232,14 +232,31 @@ function CallTraceDetailPage() {
                   <div className="rounded-lg border border-border bg-secondary/20 p-3">
                     <p className="mb-2 text-xs uppercase text-muted-foreground">Required data checklist</p>
                     <div className="space-y-1 text-sm">
-                      {Object.entries(evalSummary.required_data.checklist).map(([key, captured]) => (
-                        <div key={key} className="flex items-center justify-between">
-                          <span className="text-foreground">{key.replace(/_/g, " ")}</span>
-                          <span className={cn("text-xs font-medium", captured ? "text-emerald-500" : "text-amber-500")}>
-                            {captured ? "Captured" : "Missing"}
-                          </span>
-                        </div>
-                      ))}
+                      {Object.entries(evalSummary.required_data.checklist).map(([key, captured]) => {
+                        const fieldState = evalSummary.required_data.field_states?.[key];
+                        const label =
+                          fieldState === "not_expected"
+                            ? "Not expected"
+                            : fieldState === "optional_missing"
+                              ? "Optional missing"
+                              : captured
+                                ? "Captured"
+                                : "Missing";
+                        const toneClass =
+                          fieldState === "not_expected"
+                            ? "text-muted-foreground"
+                            : fieldState === "optional_missing"
+                              ? "text-muted-foreground"
+                              : captured
+                                ? "text-emerald-500"
+                                : "text-amber-500";
+                        return (
+                          <div key={key} className="flex items-center justify-between">
+                            <span className="text-foreground">{key.replace(/_/g, " ")}</span>
+                            <span className={cn("text-xs font-medium", toneClass)}>{label}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/20 p-3">
