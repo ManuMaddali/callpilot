@@ -41,9 +41,9 @@ def build_calltrace_extraction(
         transcript_analysis.get("urgency"),
     )
     service_address = _first_string(
-        _format_service_address(call_state.get("service_address")),
+        _normalize_service_address_value(call_state.get("service_address")),
         call.service_address_freeform,
-        _format_service_address(
+        _normalize_service_address_value(
             {
                 "street": call.service_address_line1,
                 "unit": call.service_address_unit,
@@ -52,8 +52,8 @@ def build_calltrace_extraction(
                 "zip": call.service_address_postal_code,
             }
         ),
-        transcript_analysis.get("service_address"),
-        transcript_analysis.get("address"),
+        _normalize_service_address_value(transcript_analysis.get("service_address")),
+        _normalize_service_address_value(transcript_analysis.get("address")),
     )
     language = _first_string(
         metadata.get("language"),
@@ -85,7 +85,8 @@ def evaluate_calltrace(
     runtime_events: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     runtime_events = runtime_events or []
-    service_address_value = _canonical_service_address(call, extraction)
+    # Canonical source of truth for eval is structured_extraction.service_address.
+    service_address_value = _normalize_service_address_value(extraction.get("service_address"))
     transcript_stats = _build_transcript_stats(call, timeline)
     short_call = _is_short_call(call, transcript_stats)
 
@@ -324,18 +325,22 @@ def _first_string(*values: Any) -> Optional[str]:
     return None
 
 
-def _format_service_address(raw: Any) -> Optional[str]:
+def _normalize_service_address_value(raw: Any) -> Optional[str]:
     if isinstance(raw, str):
         cleaned = raw.strip()
         return cleaned or None
     if not isinstance(raw, dict):
         return None
+    for key in ("formatted", "full", "address"):
+        candidate = raw.get(key)
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
     parts = [
-        raw.get("street"),
-        raw.get("unit"),
+        raw.get("street") or raw.get("line1") or raw.get("address_line1"),
+        raw.get("unit") or raw.get("line2") or raw.get("address_line2"),
         raw.get("city"),
         raw.get("state"),
-        raw.get("zip"),
+        raw.get("zip") or raw.get("postal_code") or raw.get("postcode"),
     ]
     normalized = [str(part).strip() for part in parts if isinstance(part, str) and str(part).strip()]
     if not normalized:
@@ -472,28 +477,6 @@ def _is_address_expected(
     if service_signal and not inquiry_signal:
         return True
     return False
-
-
-def _canonical_service_address(call: PhoneCall, extraction: Dict[str, Any]) -> Optional[str]:
-    extracted = extraction.get("service_address")
-    if isinstance(extracted, str) and extracted.strip():
-        return extracted.strip()
-    call_state = call.call_state if isinstance(call.call_state, dict) else {}
-    from_state = _format_service_address(call_state.get("service_address"))
-    if from_state:
-        return from_state
-    if isinstance(call.service_address_freeform, str) and call.service_address_freeform.strip():
-        return call.service_address_freeform.strip()
-    from_columns = _format_service_address(
-        {
-            "street": call.service_address_line1,
-            "unit": call.service_address_unit,
-            "city": call.service_address_city,
-            "state": call.service_address_state,
-            "zip": call.service_address_postal_code,
-        }
-    )
-    return from_columns
 
 
 def _is_urgency_expected(call: PhoneCall, extraction: Dict[str, Any]) -> bool:
