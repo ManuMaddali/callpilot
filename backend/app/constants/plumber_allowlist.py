@@ -10,12 +10,14 @@ PLUMBER_ALLOWLIST_EXACT = (
     "/api/v1/phone/agent",
     "/api/v1/phone/agent/activation",
     "/api/v1/phone/calls",
+    "/api/v1/phone/calltrace/calls",
 )
 
 PLUMBER_ALLOWLIST_PREFIX = (
     "/api/phone/twilio",
     "/api/phone/realtime",
     "/api/v1/phone/calls/",
+    "/api/v1/phone/calltrace/calls/",
 )
 
 PLUMBER_DENYLIST_EXACT = (
