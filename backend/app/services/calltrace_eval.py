@@ -85,10 +85,11 @@ def evaluate_calltrace(
     runtime_events: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     runtime_events = runtime_events or []
+    service_address_value = _canonical_service_address(call, extraction)
     transcript_stats = _build_transcript_stats(call, timeline)
     short_call = _is_short_call(call, transcript_stats)
 
-    address_expected = _is_address_expected(call, extraction)
+    address_expected = _is_address_expected(call, extraction, service_address_value)
     urgency_expected = _is_urgency_expected(call, extraction)
     insufficient_data = _is_insufficient_data(extraction, transcript_stats, short_call)
 
@@ -102,7 +103,8 @@ def evaluate_calltrace(
         "callback_number": bool(extraction.get("callback_number")),
         "issue_summary": bool(extraction.get("issue_summary")),
         "urgency": bool(extraction.get("urgency")),
-        "service_address": bool(extraction.get("service_address")),
+        # Keep eval aligned with structured extraction service-address semantics.
+        "service_address": service_address_value is not None,
     }
     field_states = {
         key: _resolve_field_state(field_expectation[key], field_present[key], short_call, insufficient_data)
@@ -411,10 +413,14 @@ def _is_insufficient_data(
     return False
 
 
-def _is_address_expected(call: PhoneCall, extraction: Dict[str, Any]) -> bool:
+def _is_address_expected(
+    call: PhoneCall,
+    extraction: Dict[str, Any],
+    service_address_value: Optional[str],
+) -> bool:
     urgency = str(extraction.get("urgency") or "").lower()
     appointment_intent = str(extraction.get("appointment_intent") or "").lower()
-    service_address_present = bool(extraction.get("service_address"))
+    service_address_present = service_address_value is not None
     text = " ".join(
         value
         for value in [
@@ -466,6 +472,28 @@ def _is_address_expected(call: PhoneCall, extraction: Dict[str, Any]) -> bool:
     if service_signal and not inquiry_signal:
         return True
     return False
+
+
+def _canonical_service_address(call: PhoneCall, extraction: Dict[str, Any]) -> Optional[str]:
+    extracted = extraction.get("service_address")
+    if isinstance(extracted, str) and extracted.strip():
+        return extracted.strip()
+    call_state = call.call_state if isinstance(call.call_state, dict) else {}
+    from_state = _format_service_address(call_state.get("service_address"))
+    if from_state:
+        return from_state
+    if isinstance(call.service_address_freeform, str) and call.service_address_freeform.strip():
+        return call.service_address_freeform.strip()
+    from_columns = _format_service_address(
+        {
+            "street": call.service_address_line1,
+            "unit": call.service_address_unit,
+            "city": call.service_address_city,
+            "state": call.service_address_state,
+            "zip": call.service_address_postal_code,
+        }
+    )
+    return from_columns
 
 
 def _is_urgency_expected(call: PhoneCall, extraction: Dict[str, Any]) -> bool:
