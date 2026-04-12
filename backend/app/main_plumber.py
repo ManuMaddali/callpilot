@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -27,6 +30,35 @@ from app.routers import (
 )
 
 
+def _build_cors_settings(settings) -> tuple[list[str], str | None]:
+    allow_origins = list(settings.ALLOWED_ORIGINS or [])
+    frontend_url = (settings.FRONTEND_URL or "").strip()
+    if frontend_url and frontend_url not in allow_origins:
+        allow_origins.append(frontend_url)
+
+    allow_origin_regex = settings.ALLOWED_ORIGIN_REGEX
+    if allow_origin_regex:
+        return allow_origins, allow_origin_regex
+
+    parsed = urlparse(frontend_url)
+    hostname = (parsed.hostname or "").lower()
+    if not hostname.endswith(".vercel.app"):
+        # Staging commonly uses Vercel preview URLs that are hard to enumerate.
+        if str(settings.ENV.value).lower() == "staging":
+            return allow_origins, r"^https://[a-z0-9-]+\.vercel\.app$"
+        return allow_origins, None
+
+    project_slug = hostname[: -len(".vercel.app")].split("-git-")[0].strip()
+    if not project_slug:
+        if str(settings.ENV.value).lower() == "staging":
+            return allow_origins, r"^https://[a-z0-9-]+\.vercel\.app$"
+        return allow_origins, None
+
+    escaped_slug = re.escape(project_slug)
+    auto_regex = rf"^https://{escaped_slug}(?:-git-[a-z0-9-]+)?\.vercel\.app$"
+    return allow_origins, auto_regex
+
+
 def create_plumber_app() -> FastAPI:
     settings = get_settings()
     validate_production_settings(settings)
@@ -41,11 +73,12 @@ def create_plumber_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+    allow_origins, allow_origin_regex = _build_cors_settings(settings)
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.ALLOWED_ORIGINS,
-        allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX,
+        allow_origins=allow_origins,
+        allow_origin_regex=allow_origin_regex,
         allow_credentials=settings.ALLOW_CREDENTIALS,
         allow_methods=["*"],
         allow_headers=["*"],
