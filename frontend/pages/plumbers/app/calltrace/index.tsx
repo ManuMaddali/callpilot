@@ -124,6 +124,7 @@ function CallTraceListPage() {
                   <th className="px-4 py-3 font-medium">Duration</th>
                   <th className="px-4 py-3 font-medium">Caller</th>
                   <th className="px-4 py-3 font-medium">Business</th>
+                  <th className="px-4 py-3 font-medium">Eval</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Preview</th>
                   <th className="px-4 py-3 font-medium text-right">Detail</th>
@@ -140,6 +141,31 @@ function CallTraceListPage() {
                       {call.caller_name ? <div className="text-xs text-muted-foreground">{call.caller_name}</div> : null}
                     </td>
                     <td className="px-4 py-3 text-foreground">{call.business_name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={cn(
+                            "inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium",
+                            (call.eval_score ?? 0) >= 85
+                              ? "bg-emerald-500/10 text-emerald-500"
+                              : (call.eval_score ?? 0) >= 65
+                                ? "bg-amber-500/10 text-amber-500"
+                                : "bg-red-500/10 text-red-500"
+                          )}
+                        >
+                          {typeof call.eval_score === "number" ? `Score ${call.eval_score}` : "Score --"}
+                        </span>
+                        {Array.isArray(call.failure_tags) && call.failure_tags.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {call.failure_tags.slice(0, 2).map((tag) => (
+                              <span key={`${call.id}-${tag}`} className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                {tag.replace(/_/g, " ")}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </td>
                     <td className="px-4 py-3">
                       <span
                         className={cn(

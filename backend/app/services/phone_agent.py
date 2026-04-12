@@ -41,6 +41,7 @@ from app.services.prompt_safety import (
     sanitize_field,
     sanitize_untrusted_text,
 )
+from app.services.calltrace_eval import build_calltrace_extraction, evaluate_calltrace
 from app.services.twilio_phone import normalize_phone_number
 
 
@@ -396,7 +397,7 @@ def list_calltrace_calls_for_business(
         )
     stmt = stmt.order_by(PhoneCall.started_at.desc()).limit(limit)
     calls = list(db.scalars(stmt))
-    return [_serialize_calltrace_list_item(call, business) for call in calls]
+    return [_serialize_calltrace_list_item(call, business, transcript=None, runtime_events=[]) for call in calls]
 
 
 def get_calltrace_call_detail_for_business(
@@ -408,16 +409,34 @@ def get_calltrace_call_detail_for_business(
     if call is None:
         return None
 
+    runtime_events = _load_call_log_events(call)
     transcript_turns = _normalize_calltrace_transcript_turns(call, transcript)
-    timeline = _normalize_calltrace_timeline(call, transcript_turns)
+    timeline = _normalize_calltrace_timeline(call, transcript_turns, runtime_events)
+    extraction = build_calltrace_extraction(call, business, transcript)
+    eval_summary = evaluate_calltrace(
+        call,
+        extraction=extraction,
+        timeline=timeline,
+        runtime_events=runtime_events,
+    )
     metadata = _build_calltrace_metadata(call, business)
     debug = _build_calltrace_debug(call, transcript)
+    list_item = _serialize_calltrace_list_item(
+        call,
+        business,
+        transcript=transcript,
+        runtime_events=runtime_events,
+        eval_summary=eval_summary,
+    )
 
     return {
-        "call": _serialize_calltrace_list_item(call, business),
+        "call": list_item,
         "metadata": metadata,
         "timeline": timeline,
         "transcript_turns": transcript_turns,
+        "structured_extraction": extraction,
+        "eval": eval_summary,
+        "failure_tags": eval_summary.get("failure_tags", []),
         "debug": debug,
     }
 
@@ -677,7 +696,20 @@ def _build_messages(request: PhoneSimulateRequest) -> List[Dict[str, str]]:
     return messages
 
 
-def _serialize_calltrace_list_item(call: PhoneCall, business: Business) -> Dict[str, Any]:
+def _serialize_calltrace_list_item(
+    call: PhoneCall,
+    business: Business,
+    transcript: Optional[PhoneTranscript],
+    runtime_events: List[Dict[str, Any]],
+    eval_summary: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    extraction = build_calltrace_extraction(call, business, transcript)
+    summary = eval_summary or evaluate_calltrace(
+        call,
+        extraction=extraction,
+        timeline=[],
+        runtime_events=runtime_events,
+    )
     return {
         "id": call.id,
         "call_sid": call.provider_call_id,
@@ -693,6 +725,8 @@ def _serialize_calltrace_list_item(call: PhoneCall, business: Business) -> Dict[
         "status": call.status,
         "outcome": call.outcome,
         "preview": _build_call_preview(call),
+        "eval_score": summary.get("overall_score"),
+        "failure_tags": summary.get("top_failure_tags", []),
     }
 
 
@@ -721,6 +755,7 @@ def _build_calltrace_metadata(call: PhoneCall, business: Business) -> Dict[str, 
 def _normalize_calltrace_timeline(
     call: PhoneCall,
     transcript_turns: List[Dict[str, Any]],
+    runtime_events: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     timeline: List[Dict[str, Any]] = []
     timeline.append(
@@ -760,7 +795,7 @@ def _normalize_calltrace_timeline(
             }
         )
 
-    for log_event in _load_call_log_events(call):
+    for log_event in runtime_events:
         event_type = str(log_event.get("event_type") or "event")
         payload = log_event.get("payload")
         summary = event_type.replace("_", " ")

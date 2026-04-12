@@ -549,6 +549,8 @@ class CallTraceCallListItemOut(BaseModel):
     status: str
     outcome: Optional[str] = None
     preview: Optional[str] = None
+    eval_score: Optional[int] = None
+    failure_tags: List[str] = Field(default_factory=list)
 
 
 class CallTraceMetadataOut(BaseModel):
@@ -596,11 +598,61 @@ class CallTraceDebugOut(BaseModel):
     transcript_analysis: Optional[Dict[str, Any]] = None
 
 
+class CallTraceStructuredExtractionOut(BaseModel):
+    caller_name: Optional[str] = None
+    callback_number: Optional[str] = None
+    caller_number: Optional[str] = None
+    issue_summary: Optional[str] = None
+    urgency: Optional[str] = None
+    service_address: Optional[str] = None
+    appointment_intent: Optional[str] = None
+    outcome: Optional[str] = None
+    disposition: Optional[str] = None
+    business_name: Optional[str] = None
+    language: Optional[str] = None
+    status: Optional[str] = None
+
+
+class CallTraceRequiredDataOut(BaseModel):
+    checklist: Dict[str, bool] = Field(default_factory=dict)
+    captured_count: int
+    total_required: int
+    all_captured: bool
+
+
+class CallTraceToolUsageOut(BaseModel):
+    tool_invoked: bool
+    success_count: int
+    failure_count: int
+    successful: bool
+
+
+class CallTraceLatencyOut(BaseModel):
+    first_response_seconds: Optional[float] = None
+    slow_first_response: bool
+    max_silence_seconds: float
+    long_silence: bool
+
+
+class CallTraceEvalOut(BaseModel):
+    overall_score: int
+    task_completed: bool
+    required_data: CallTraceRequiredDataOut
+    tool_usage: CallTraceToolUsageOut
+    latency: CallTraceLatencyOut
+    notes: List[str] = Field(default_factory=list)
+    failure_tags: List[str] = Field(default_factory=list)
+    top_failure_tags: List[str] = Field(default_factory=list)
+
+
 class CallTraceCallDetailOut(BaseModel):
     call: CallTraceCallListItemOut
     metadata: CallTraceMetadataOut
     timeline: List[CallTraceTimelineEventOut] = Field(default_factory=list)
     transcript_turns: List[CallTraceTranscriptTurnOut] = Field(default_factory=list)
+    structured_extraction: CallTraceStructuredExtractionOut
+    eval: CallTraceEvalOut
+    failure_tags: List[str] = Field(default_factory=list)
     debug: Optional[CallTraceDebugOut] = None
 
 

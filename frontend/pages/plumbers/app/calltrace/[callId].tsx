@@ -46,6 +46,16 @@ function CallTraceDetailPage() {
   const timeline = useMemo(() => detail?.timeline ?? [], [detail?.timeline]);
   const transcriptTurns = useMemo(() => detail?.transcript_turns ?? [], [detail?.transcript_turns]);
   const metadata = detail?.metadata;
+  const extraction = detail?.structured_extraction;
+  const evalSummary = detail?.eval;
+  const failureTags = detail?.failure_tags ?? [];
+
+  function renderExtractionValue(value?: string | null) {
+    if (!value || !value.trim()) {
+      return <span className="text-muted-foreground">Not captured</span>;
+    }
+    return <span className="text-foreground">{value}</span>;
+  }
 
   return (
     <div className="space-y-6">
@@ -83,6 +93,21 @@ function CallTraceDetailPage() {
                 <p className="text-foreground capitalize">{metadata.status.replace("_", " ")}</p>
               </div>
               <div>
+                <p className="text-xs uppercase text-muted-foreground">Eval score</p>
+                <p
+                  className={cn(
+                    "font-semibold",
+                    (evalSummary?.overall_score ?? 0) >= 85
+                      ? "text-emerald-500"
+                      : (evalSummary?.overall_score ?? 0) >= 65
+                        ? "text-amber-500"
+                        : "text-red-500"
+                  )}
+                >
+                  {typeof evalSummary?.overall_score === "number" ? evalSummary.overall_score : "--"}
+                </p>
+              </div>
+              <div>
                 <p className="text-xs uppercase text-muted-foreground">Started</p>
                 <p className="text-foreground">{formatDateTime(metadata.started_at)}</p>
               </div>
@@ -107,6 +132,159 @@ function CallTraceDetailPage() {
                 <p className="font-mono text-xs text-foreground">{metadata.call_sid || metadata.external_call_id || "--"}</p>
               </div>
             </div>
+            {failureTags.length > 0 ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {failureTags.map((tag) => (
+                  <span
+                    key={`failure-${tag}`}
+                    className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-500"
+                  >
+                    {tag.replace(/_/g, " ")}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-5">
+            <h3 className="mb-4 text-base font-semibold text-foreground">Structured extraction</h3>
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Caller name</p>
+                {renderExtractionValue(extraction?.caller_name)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Callback number</p>
+                {renderExtractionValue(extraction?.callback_number)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Caller number</p>
+                {renderExtractionValue(extraction?.caller_number)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Issue summary</p>
+                {renderExtractionValue(extraction?.issue_summary)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Urgency</p>
+                {renderExtractionValue(extraction?.urgency)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Service address</p>
+                {renderExtractionValue(extraction?.service_address)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Appointment intent</p>
+                {renderExtractionValue(extraction?.appointment_intent)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Outcome</p>
+                {renderExtractionValue(extraction?.outcome)}
+              </div>
+              <div>
+                <p className="text-xs uppercase text-muted-foreground">Language</p>
+                {renderExtractionValue(extraction?.language)}
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-5">
+            <h3 className="mb-4 text-base font-semibold text-foreground">Deterministic eval</h3>
+            {evalSummary ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="text-xs uppercase text-muted-foreground">Overall score</p>
+                    <p
+                      className={cn(
+                        "text-lg font-semibold",
+                        evalSummary.overall_score >= 85
+                          ? "text-emerald-500"
+                          : evalSummary.overall_score >= 65
+                            ? "text-amber-500"
+                            : "text-red-500"
+                      )}
+                    >
+                      {evalSummary.overall_score}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="text-xs uppercase text-muted-foreground">Task completed</p>
+                    <p className={cn("text-sm font-medium", evalSummary.task_completed ? "text-emerald-500" : "text-amber-500")}>
+                      {evalSummary.task_completed ? "Yes" : "No"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="text-xs uppercase text-muted-foreground">Required data</p>
+                    <p className={cn("text-sm font-medium", evalSummary.required_data.all_captured ? "text-emerald-500" : "text-amber-500")}>
+                      {evalSummary.required_data.captured_count}/{evalSummary.required_data.total_required} captured
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="text-xs uppercase text-muted-foreground">Tool usage success</p>
+                    <p className={cn("text-sm font-medium", evalSummary.tool_usage.successful ? "text-emerald-500" : "text-amber-500")}>
+                      {evalSummary.tool_usage.successful ? "Healthy" : "Issues"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="mb-2 text-xs uppercase text-muted-foreground">Required data checklist</p>
+                    <div className="space-y-1 text-sm">
+                      {Object.entries(evalSummary.required_data.checklist).map(([key, captured]) => (
+                        <div key={key} className="flex items-center justify-between">
+                          <span className="text-foreground">{key.replace(/_/g, " ")}</span>
+                          <span className={cn("text-xs font-medium", captured ? "text-emerald-500" : "text-amber-500")}>
+                            {captured ? "Captured" : "Missing"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                    <p className="mb-2 text-xs uppercase text-muted-foreground">Latency checks</p>
+                    <div className="space-y-1 text-sm text-foreground">
+                      <div className="flex items-center justify-between">
+                        <span>First response</span>
+                        <span>{typeof evalSummary.latency.first_response_seconds === "number" ? `${evalSummary.latency.first_response_seconds}s` : "Not captured"}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Max silence gap</span>
+                        <span>{evalSummary.latency.max_silence_seconds}s</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Slow first response</span>
+                        <span className={cn("text-xs font-medium", evalSummary.latency.slow_first_response ? "text-amber-500" : "text-emerald-500")}>
+                          {evalSummary.latency.slow_first_response ? "Yes" : "No"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Long silence</span>
+                        <span className={cn("text-xs font-medium", evalSummary.latency.long_silence ? "text-amber-500" : "text-emerald-500")}>
+                          {evalSummary.latency.long_silence ? "Yes" : "No"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-secondary/20 p-3">
+                  <p className="mb-2 text-xs uppercase text-muted-foreground">Eval notes</p>
+                  {evalSummary.notes.length > 0 ? (
+                    <ul className="list-disc space-y-1 pl-5 text-sm text-foreground">
+                      {evalSummary.notes.map((note) => (
+                        <li key={note}>{note}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No notable issues detected.</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No eval data available.</p>
+            )}
           </section>
 
           <section className="rounded-xl border border-border bg-card p-5">

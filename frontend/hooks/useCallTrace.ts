@@ -17,6 +17,8 @@ export type CallTraceListItem = {
   status: string;
   outcome?: string | null;
   preview?: string | null;
+  eval_score?: number | null;
+  failure_tags?: string[];
 };
 
 export type CallTraceMetadata = {
@@ -64,11 +66,55 @@ export type CallTraceDebug = {
   transcript_analysis?: Record<string, unknown> | null;
 };
 
+export type CallTraceStructuredExtraction = {
+  caller_name?: string | null;
+  callback_number?: string | null;
+  caller_number?: string | null;
+  issue_summary?: string | null;
+  urgency?: string | null;
+  service_address?: string | null;
+  appointment_intent?: string | null;
+  outcome?: string | null;
+  disposition?: string | null;
+  business_name?: string | null;
+  language?: string | null;
+  status?: string | null;
+};
+
+export type CallTraceEval = {
+  overall_score: number;
+  task_completed: boolean;
+  required_data: {
+    checklist: Record<string, boolean>;
+    captured_count: number;
+    total_required: number;
+    all_captured: boolean;
+  };
+  tool_usage: {
+    tool_invoked: boolean;
+    success_count: number;
+    failure_count: number;
+    successful: boolean;
+  };
+  latency: {
+    first_response_seconds?: number | null;
+    slow_first_response: boolean;
+    max_silence_seconds: number;
+    long_silence: boolean;
+  };
+  notes: string[];
+  failure_tags: string[];
+  top_failure_tags: string[];
+};
+
 export type CallTraceDetail = {
   call: CallTraceListItem;
   metadata: CallTraceMetadata;
   timeline: CallTraceTimelineEvent[];
   transcript_turns: CallTraceTranscriptTurn[];
+  structured_extraction: CallTraceStructuredExtraction;
+  eval: CallTraceEval;
+  failure_tags: string[];
   debug?: CallTraceDebug | null;
 };
 
