@@ -16,6 +16,8 @@ from app.models import PhoneAgentConfig, PhoneCall, PhoneOrder, PhoneOrderItem
 from app.schemas.phone_usage import PhoneUsageResponse
 from app.services.phone_usage import build_usage_snapshot
 from app.schemas import (
+    CallTraceCallDetailOut,
+    CallTraceCallListItemOut,
     PhoneAgentConfigCreate,
     PhoneAgentConfigOut,
     PhoneAgentHoursUpdate,
@@ -39,8 +41,10 @@ from app.services.phone_agent import (
     delete_phone_knowledge_entry,
     get_phone_agent_config,
     get_or_create_phone_agent_config,
+    get_calltrace_call_detail_for_business,
     get_phone_call_with_transcript,
     list_phone_calls_for_business,
+    list_calltrace_calls_for_business,
     list_phone_knowledge_entries,
     simulate_phone_answer,
     upsert_phone_agent_config,
@@ -297,6 +301,43 @@ def get_phone_call(
             detail="Phone call not found.",
         )
     return _serialize_call_with_transcript(call, transcript, orders)
+
+
+@router.get("/calltrace/calls", response_model=List[CallTraceCallListItemOut])
+def list_calltrace_calls(
+    limit: int = 50,
+    status: Optional[str] = None,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> List[CallTraceCallListItemOut]:
+    _ = current_user
+    rows = list_calltrace_calls_for_business(
+        db,
+        current_business,
+        limit=limit,
+        status=status,
+        search=search,
+    )
+    return [CallTraceCallListItemOut.model_validate(row) for row in rows]
+
+
+@router.get("/calltrace/calls/{call_id}", response_model=CallTraceCallDetailOut)
+def get_calltrace_call_detail(
+    call_id: UUID,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> CallTraceCallDetailOut:
+    _ = current_user
+    payload = get_calltrace_call_detail_for_business(db, current_business, call_id)
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Phone call not found.",
+        )
+    return CallTraceCallDetailOut.model_validate(payload)
 
 
 @router.get("/analytics/overview", response_model=PhoneAnalyticsOverviewResponse)

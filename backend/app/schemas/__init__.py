@@ -534,6 +534,76 @@ class PhoneCallWithTranscriptOut(PhoneCallOut):
     orders: List[PhoneOrderOut] = Field(default_factory=list)
 
 
+class CallTraceCallListItemOut(BaseModel):
+    id: UUID
+    call_sid: Optional[str] = None
+    external_call_id: Optional[str] = None
+    created_at: datetime
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
+    caller_phone: Optional[str] = None
+    caller_name: Optional[str] = None
+    business_id: int
+    business_name: str
+    status: str
+    outcome: Optional[str] = None
+    preview: Optional[str] = None
+
+
+class CallTraceMetadataOut(BaseModel):
+    call_id: UUID
+    call_sid: Optional[str] = None
+    external_call_id: Optional[str] = None
+    created_at: datetime
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
+    status: str
+    outcome: Optional[str] = None
+    caller_phone: Optional[str] = None
+    caller_name: Optional[str] = None
+    business_id: int
+    business_name: str
+    direction: str
+    intent: Optional[str] = None
+    summary: Optional[str] = None
+    issue_summary: Optional[str] = None
+
+
+class CallTraceTimelineEventOut(BaseModel):
+    id: str
+    timestamp: Optional[datetime] = None
+    event_type: str
+    label: str
+    summary: str
+    payload: Optional[Dict[str, Any]] = None
+
+
+class CallTraceTranscriptTurnOut(BaseModel):
+    id: str
+    role: str
+    text: str
+    timestamp: Optional[datetime] = None
+    source: str
+
+
+class CallTraceDebugOut(BaseModel):
+    call_state: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None
+    transcript_ref: Optional[str] = None
+    tool_event_count: int = 0
+    transcript_analysis: Optional[Dict[str, Any]] = None
+
+
+class CallTraceCallDetailOut(BaseModel):
+    call: CallTraceCallListItemOut
+    metadata: CallTraceMetadataOut
+    timeline: List[CallTraceTimelineEventOut] = Field(default_factory=list)
+    transcript_turns: List[CallTraceTranscriptTurnOut] = Field(default_factory=list)
+    debug: Optional[CallTraceDebugOut] = None
+
+
 class PhoneAnalyticsOverviewResponse(BaseModel):
     range: Literal["7d", "30d"]
     total_calls: int

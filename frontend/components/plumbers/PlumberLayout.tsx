@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { ChevronRight, LayoutDashboard, LogOut, Menu, Moon, Phone, Settings, X } from "lucide-react";
+import { Bug, ChevronRight, LayoutDashboard, LogOut, Menu, Moon, Phone, Settings, X } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ const OWNER_EMAIL = "manumaddali1999@gmail.com";
 const baseNav: NavLink[] = [
   { href: "/plumbers/app/overview", label: "Overview", icon: LayoutDashboard },
   { href: "/plumbers/app/calls", label: "Calls", icon: Phone },
+  { href: "/plumbers/app/calltrace", label: "CallTrace", icon: Bug },
   { href: "/plumbers/app/after-hours", label: "After-hours", icon: Moon },
   { href: "/plumbers/app/settings", label: "Settings", icon: Settings },
 ];
@@ -86,7 +87,9 @@ export default function PlumberLayout({ children }: { children: ReactNode }) {
 
           <nav className="flex-1 px-3 py-4 space-y-1">
             {navItems.map((item) => {
-              const isActive = router.pathname === item.href;
+              const isActive =
+                router.pathname === item.href ||
+                (item.href === "/plumbers/app/calltrace" && router.pathname.startsWith("/plumbers/app/calltrace"));
               return (
                 <Link
                   key={item.href}

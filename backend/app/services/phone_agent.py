@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, time
+from datetime import datetime, time, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from openai import OpenAI
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -369,6 +370,58 @@ def get_phone_call_with_transcript(
     return call, transcript, orders
 
 
+def list_calltrace_calls_for_business(
+    db: Session,
+    business: Business,
+    limit: int = 50,
+    status: Optional[str] = None,
+    search: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    stmt = select(PhoneCall).where(PhoneCall.business_id == business.id)
+    if status:
+        stmt = stmt.where(PhoneCall.status == status)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                PhoneCall.caller_name.ilike(term),
+                PhoneCall.caller_phone.ilike(term),
+                PhoneCall.status.ilike(term),
+                PhoneCall.outcome.ilike(term),
+                PhoneCall.summary.ilike(term),
+                PhoneCall.intent.ilike(term),
+                PhoneCall.provider_call_id.ilike(term),
+                PhoneCall.external_call_id.ilike(term),
+            )
+        )
+    stmt = stmt.order_by(PhoneCall.started_at.desc()).limit(limit)
+    calls = list(db.scalars(stmt))
+    return [_serialize_calltrace_list_item(call, business) for call in calls]
+
+
+def get_calltrace_call_detail_for_business(
+    db: Session,
+    business: Business,
+    call_id: UUID,
+) -> Optional[Dict[str, Any]]:
+    call, transcript, _orders = get_phone_call_with_transcript(db, business, call_id)
+    if call is None:
+        return None
+
+    transcript_turns = _normalize_calltrace_transcript_turns(call, transcript)
+    timeline = _normalize_calltrace_timeline(call, transcript_turns)
+    metadata = _build_calltrace_metadata(call, business)
+    debug = _build_calltrace_debug(call, transcript)
+
+    return {
+        "call": _serialize_calltrace_list_item(call, business),
+        "metadata": metadata,
+        "timeline": timeline,
+        "transcript_turns": transcript_turns,
+        "debug": debug,
+    }
+
+
 def create_phone_order(
     db: Session,
     business: Business,
@@ -622,6 +675,337 @@ def _build_messages(request: PhoneSimulateRequest) -> List[Dict[str, str]]:
         }
     )
     return messages
+
+
+def _serialize_calltrace_list_item(call: PhoneCall, business: Business) -> Dict[str, Any]:
+    return {
+        "id": call.id,
+        "call_sid": call.provider_call_id,
+        "external_call_id": call.external_call_id,
+        "created_at": call.created_at,
+        "started_at": call.started_at,
+        "ended_at": call.ended_at,
+        "duration_seconds": _resolve_duration_seconds(call),
+        "caller_phone": call.caller_phone,
+        "caller_name": call.caller_name,
+        "business_id": business.id,
+        "business_name": business.name,
+        "status": call.status,
+        "outcome": call.outcome,
+        "preview": _build_call_preview(call),
+    }
+
+
+def _build_calltrace_metadata(call: PhoneCall, business: Business) -> Dict[str, Any]:
+    return {
+        "call_id": call.id,
+        "call_sid": call.provider_call_id,
+        "external_call_id": call.external_call_id,
+        "created_at": call.created_at,
+        "started_at": call.started_at,
+        "ended_at": call.ended_at,
+        "duration_seconds": _resolve_duration_seconds(call),
+        "status": call.status,
+        "outcome": call.outcome,
+        "caller_phone": call.caller_phone,
+        "caller_name": call.caller_name,
+        "business_id": business.id,
+        "business_name": business.name,
+        "direction": call.direction,
+        "intent": call.intent,
+        "summary": call.summary,
+        "issue_summary": call.issue_summary,
+    }
+
+
+def _normalize_calltrace_timeline(
+    call: PhoneCall,
+    transcript_turns: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    timeline: List[Dict[str, Any]] = []
+    timeline.append(
+        {
+            "timestamp": _coerce_datetime(call.started_at),
+            "event_type": "call_started",
+            "label": "Call started",
+            "summary": f"Inbound call status: {call.status}",
+            "payload": None,
+        }
+    )
+
+    for tool_event in _extract_tool_events(call):
+        event_name = str(tool_event.get("name") or "tool")
+        status_value = str(tool_event.get("status") or "unknown")
+        timeline.append(
+            {
+                "timestamp": _coerce_datetime(tool_event.get("ts") or tool_event.get("created_at")),
+                "event_type": "tool_event",
+                "label": f"Tool: {event_name}",
+                "summary": f"{event_name} ({status_value})",
+                "payload": tool_event,
+            }
+        )
+
+    for turn in transcript_turns:
+        role = str(turn.get("role") or "unknown")
+        text = str(turn.get("text") or "").strip()
+        text_preview = text[:220] if text else "(empty turn)"
+        timeline.append(
+            {
+                "timestamp": _coerce_datetime(turn.get("timestamp")),
+                "event_type": "assistant_spoke" if role == "assistant" else "caller_spoke",
+                "label": "Assistant spoke" if role == "assistant" else "Caller spoke",
+                "summary": text_preview,
+                "payload": None,
+            }
+        )
+
+    for log_event in _load_call_log_events(call):
+        event_type = str(log_event.get("event_type") or "event")
+        payload = log_event.get("payload")
+        summary = event_type.replace("_", " ")
+        timeline.append(
+            {
+                "timestamp": _coerce_datetime(log_event.get("ts")),
+                "event_type": "runtime_event",
+                "label": f"Runtime: {event_type}",
+                "summary": summary,
+                "payload": payload if isinstance(payload, dict) else None,
+            }
+        )
+
+    if call.ended_at:
+        timeline.append(
+            {
+                "timestamp": _coerce_datetime(call.ended_at),
+                "event_type": "call_ended",
+                "label": "Call ended",
+                "summary": f"Call ended with status {call.status}",
+                "payload": None,
+            }
+        )
+
+    indexed = list(enumerate(timeline))
+    indexed.sort(
+        key=lambda item: (
+            item[1].get("timestamp") is None,
+            item[1].get("timestamp") or datetime.max.replace(tzinfo=timezone.utc),
+            item[0],
+        )
+    )
+    return [
+        {
+            "id": f"evt-{idx}",
+            "timestamp": event["timestamp"],
+            "event_type": event["event_type"],
+            "label": event["label"],
+            "summary": event["summary"],
+            "payload": event.get("payload"),
+        }
+        for idx, event in indexed
+    ]
+
+
+def _normalize_calltrace_transcript_turns(
+    call: PhoneCall,
+    transcript: Optional[PhoneTranscript],
+) -> List[Dict[str, Any]]:
+    turns: List[Dict[str, Any]] = []
+    segments = transcript.segments_json if transcript and isinstance(transcript.segments_json, list) else None
+    if not segments and isinstance(call.metadata_json, dict):
+        metadata_segments = call.metadata_json.get("transcript")
+        if isinstance(metadata_segments, list):
+            segments = metadata_segments
+
+    if segments:
+        for index, segment in enumerate(segments):
+            if not isinstance(segment, dict):
+                continue
+            role = _normalize_role(segment.get("speaker") or segment.get("role"))
+            text = _coerce_text(
+                segment.get("text")
+                or segment.get("content")
+                or segment.get("transcript")
+                or segment.get("utterance")
+            )
+            if not text:
+                continue
+            turns.append(
+                {
+                    "id": f"turn-{index}",
+                    "role": role,
+                    "text": text,
+                    "timestamp": _coerce_datetime(
+                        segment.get("ts")
+                        or segment.get("timestamp")
+                        or segment.get("created_at")
+                        or segment.get("start_time")
+                    ),
+                    "source": "segments",
+                }
+            )
+
+    if not turns:
+        transcript_text = ""
+        if transcript and isinstance(transcript.transcript_text, str):
+            transcript_text = transcript.transcript_text
+        elif isinstance(call.metadata_json, dict) and isinstance(call.metadata_json.get("transcript_text"), str):
+            transcript_text = str(call.metadata_json.get("transcript_text"))
+        for index, line in enumerate(transcript_text.splitlines()):
+            cleaned = line.strip()
+            if not cleaned:
+                continue
+            role = "unknown"
+            text = cleaned
+            if ":" in cleaned:
+                prefix, rest = cleaned.split(":", 1)
+                normalized_prefix = prefix.strip().lower()
+                if normalized_prefix in {"caller", "user", "customer"}:
+                    role = "caller"
+                    text = rest.strip()
+                elif normalized_prefix in {"agent", "assistant", "ai"}:
+                    role = "assistant"
+                    text = rest.strip()
+            turns.append(
+                {
+                    "id": f"turn-text-{index}",
+                    "role": role,
+                    "text": text,
+                    "timestamp": None,
+                    "source": "transcript_text",
+                }
+            )
+    return turns
+
+
+def _build_calltrace_debug(call: PhoneCall, transcript: Optional[PhoneTranscript]) -> Dict[str, Any]:
+    metadata = call.metadata_json if isinstance(call.metadata_json, dict) else {}
+    transcript_ref = _resolve_call_log_path(call)
+    return {
+        "call_state": call.call_state if isinstance(call.call_state, dict) else None,
+        "metadata": {
+            "authorized": metadata.get("authorized"),
+            "activation_status": metadata.get("activation_status"),
+            "final_summary": metadata.get("final_summary"),
+            "sms_payload": metadata.get("sms_payload"),
+        },
+        "transcript_ref": str(transcript_ref) if transcript_ref else None,
+        "tool_event_count": len(_extract_tool_events(call)),
+        "transcript_analysis": transcript.analysis_json if transcript else None,
+    }
+
+
+def _extract_tool_events(call: PhoneCall) -> List[Dict[str, Any]]:
+    events: List[Dict[str, Any]] = []
+    if isinstance(call.tool_events, list):
+        for item in call.tool_events:
+            if isinstance(item, dict):
+                events.append(item)
+    if isinstance(call.call_state, dict):
+        state_events = call.call_state.get("tool_events")
+        if isinstance(state_events, list):
+            for item in state_events:
+                if isinstance(item, dict):
+                    events.append(item)
+    return events
+
+
+def _resolve_duration_seconds(call: PhoneCall) -> Optional[int]:
+    if call.duration_seconds is not None:
+        return call.duration_seconds
+    if call.started_at and call.ended_at:
+        diff = int((call.ended_at - call.started_at).total_seconds())
+        return max(diff, 0)
+    return None
+
+
+def _build_call_preview(call: PhoneCall) -> Optional[str]:
+    for candidate in (call.issue_summary, call.summary, call.notes, call.intent, call.outcome):
+        if isinstance(candidate, str):
+            cleaned = candidate.strip()
+            if cleaned:
+                return cleaned[:200]
+    return None
+
+
+def _normalize_role(value: Any) -> str:
+    role = str(value or "").strip().lower()
+    if role in {"assistant", "agent", "ai", "bot"}:
+        return "assistant"
+    if role in {"caller", "customer", "user", "human"}:
+        return "caller"
+    return "unknown"
+
+
+def _coerce_text(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _coerce_datetime(value: Any) -> Optional[datetime]:
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    try:
+        normalized = raw.replace("Z", "+00:00")
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=timezone.utc)
+        return parsed
+    except ValueError:
+        return None
+
+
+def _resolve_call_log_path(call: PhoneCall) -> Optional[Path]:
+    candidate_paths: List[str] = []
+    if isinstance(call.call_state, dict) and isinstance(call.call_state.get("transcript_ref"), str):
+        candidate_paths.append(str(call.call_state.get("transcript_ref")))
+    if isinstance(call.transcript_ref, str):
+        candidate_paths.append(call.transcript_ref)
+    candidate_paths.append(f"logs/phone_calls/{call.id}.jsonl")
+
+    for raw_path in candidate_paths:
+        cleaned = raw_path.strip()
+        if not cleaned:
+            continue
+        path = Path(cleaned)
+        if not path.is_absolute():
+            path = Path.cwd() / path
+        if path.exists() and path.is_file():
+            return path
+    return None
+
+
+def _load_call_log_events(call: PhoneCall) -> List[Dict[str, Any]]:
+    path = _resolve_call_log_path(call)
+    if path is None:
+        return []
+    events: List[Dict[str, Any]] = []
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            for line_number, raw in enumerate(handle, start=1):
+                if line_number > 500:
+                    break
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(record, dict):
+                    events.append(record)
+    except OSError:
+        return []
+    return events
 
 
 

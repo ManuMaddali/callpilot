@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { ApiError, useApi } from "./useApi";
+
+export type CallTraceListItem = {
+  id: string;
+  call_sid?: string | null;
+  external_call_id?: string | null;
+  created_at: string;
+  started_at: string;
+  ended_at?: string | null;
+  duration_seconds?: number | null;
+  caller_phone?: string | null;
+  caller_name?: string | null;
+  business_id: number;
+  business_name: string;
+  status: string;
+  outcome?: string | null;
+  preview?: string | null;
+};
+
+export type CallTraceMetadata = {
+  call_id: string;
+  call_sid?: string | null;
+  external_call_id?: string | null;
+  created_at: string;
+  started_at: string;
+  ended_at?: string | null;
+  duration_seconds?: number | null;
+  status: string;
+  outcome?: string | null;
+  caller_phone?: string | null;
+  caller_name?: string | null;
+  business_id: number;
+  business_name: string;
+  direction: string;
+  intent?: string | null;
+  summary?: string | null;
+  issue_summary?: string | null;
+};
+
+export type CallTraceTimelineEvent = {
+  id: string;
+  timestamp?: string | null;
+  event_type: string;
+  label: string;
+  summary: string;
+  payload?: Record<string, unknown> | null;
+};
+
+export type CallTraceTranscriptTurn = {
+  id: string;
+  role: string;
+  text: string;
+  timestamp?: string | null;
+  source: string;
+};
+
+export type CallTraceDebug = {
+  call_state?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
+  transcript_ref?: string | null;
+  tool_event_count?: number;
+  transcript_analysis?: Record<string, unknown> | null;
+};
+
+export type CallTraceDetail = {
+  call: CallTraceListItem;
+  metadata: CallTraceMetadata;
+  timeline: CallTraceTimelineEvent[];
+  transcript_turns: CallTraceTranscriptTurn[];
+  debug?: CallTraceDebug | null;
+};
+
+type ListState = {
+  calls: CallTraceListItem[];
+  loading: boolean;
+  error: string | null;
+};
+
+type DetailState = {
+  detail: CallTraceDetail | null;
+  loading: boolean;
+  error: string | null;
+};
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.status === 401) {
+    return "Your session expired. Please log in again.";
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return fallback;
+}
+
+export function useCallTraceList({
+  limit = 50,
+  status,
+  search,
+}: {
+  limit?: number;
+  status?: string;
+  search?: string;
+} = {}) {
+  const api = useApi();
+  const [state, setState] = useState<ListState>({
+    calls: [],
+    loading: true,
+    error: null,
+  });
+
+  const refresh = useCallback(async () => {
+    const params = new URLSearchParams();
+    params.set("limit", String(limit));
+    if (status) {
+      params.set("status", status);
+    }
+    if (search?.trim()) {
+      params.set("search", search.trim());
+    }
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const response = await api.get<CallTraceListItem[]>(`/phone/calltrace/calls?${params.toString()}`);
+      setState({ calls: Array.isArray(response) ? response : [], loading: false, error: null });
+    } catch (err) {
+      setState({ calls: [], loading: false, error: getErrorMessage(err, "Unable to load call trace calls.") });
+    }
+  }, [api, limit, search, status]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return {
+    calls: state.calls,
+    loading: state.loading,
+    error: state.error,
+    refresh,
+  };
+}
+
+export function useCallTraceDetail(callId?: string | null) {
+  const api = useApi();
+  const [state, setState] = useState<DetailState>({
+    detail: null,
+    loading: false,
+    error: null,
+  });
+
+  const refresh = useCallback(async () => {
+    if (!callId) {
+      setState({ detail: null, loading: false, error: null });
+      return;
+    }
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const response = await api.get<CallTraceDetail>(`/phone/calltrace/calls/${callId}`);
+      setState({ detail: response ?? null, loading: false, error: null });
+    } catch (err) {
+      setState({
+        detail: null,
+        loading: false,
+        error: getErrorMessage(err, "Unable to load call trace details."),
+      });
+    }
+  }, [api, callId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return {
+    detail: state.detail,
+    loading: state.loading,
+    error: state.error,
+    refresh,
+  };
+}
