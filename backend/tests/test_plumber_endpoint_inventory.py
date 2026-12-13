@@ -89,6 +89,8 @@ def test_plumber_endpoint_inventory_equals_snapshot() -> None:
             ("/api/v1/phone/calls", ["GET"]),
             ("/api/v1/phone/calls/debug-simulate", ["POST"]),
             ("/api/v1/phone/calls/{call_id}", ["GET"]),
+            ("/api/v1/phone/calltrace/calls", ["GET"]),
+            ("/api/v1/phone/calltrace/calls/{call_id}", ["GET"]),
             ("/api/v1/phone/context", ["GET"]),
             ("/api/v1/phone/context", ["POST"]),
             ("/api/v1/phone/knowledge", ["GET"]),
