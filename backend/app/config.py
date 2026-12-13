@@ -104,6 +104,13 @@ class Settings(BaseSettings):
         default="",
         description="OpenAI API key used for AI features (reviews + realtime phone).",
     )
+    REALTIME_VAD_SILENCE_MS: int = Field(
+        default=800,
+        description=(
+            "Silence (ms) before the caller's turn is considered finished. Lower is snappier; "
+            "too low cuts off callers who pause mid-address."
+        ),
+    )
     OPENAI_REALTIME_MODEL: str = Field(
         default="gpt-realtime",
         description="OpenAI Realtime model used for the live phone agent.",

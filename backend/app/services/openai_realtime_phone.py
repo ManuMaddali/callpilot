@@ -52,6 +52,7 @@ from app.models import (
     PhoneOrderItem,
 )
 from app.services.call_graph import PlumberCallGraph, ToolAction
+from app.services.call_graph.plumber_graph import LLM_TIMEOUT_S
 from app.services.call_repository import append_tool_event, update_call_state
 from app.services.call_state import CallState, merge_state, normalize_urgency
 from app.services.conversation_transcript import ConversationTranscriptRecorder
@@ -77,6 +78,7 @@ MIN_FINALIZE_BYTES = 800  # ~100ms audio @ 8kHz g711_ulaw
 MAX_RESPONSE_DURATION_MS = 7000
 MAX_TURN_OPEN_MS = 9000
 UTTERANCE_END_SILENCE_MS = 1400  # addresses are slow; allow longer pauses
+BACKGROUND_GRAPH_LLM_TIMEOUT_S = 4.0  # background extraction; not on the voice path
 LANGUAGE_NAME_OVERRIDES = {
     "en": "English",
     "en-us": "American English",
@@ -697,6 +699,10 @@ class PhoneRealtimeBridge:
                 vertical_type=vertical_type,
                 llm_enabled=True,
                 fast_mode=self._fast_mode,
+                # In OpenAI-first mode the graph only extracts fields in the
+                # background, so a slower LLM call doesn't delay speech; the
+                # 1.5s voice-path timeout was dropping issue/name extraction.
+                llm_timeout_s=BACKGROUND_GRAPH_LLM_TIMEOUT_S if self._openai_first_mode else LLM_TIMEOUT_S,
             )
             self._call_state = self._load_call_state()
             self._guardrail_turns_since_update = 0
@@ -2081,7 +2087,7 @@ class PhoneRealtimeBridge:
                 "type": "server_vad",
                 "threshold": 0.7,
                 "prefix_padding_ms": 500,
-                "silence_duration_ms": 1200,
+                "silence_duration_ms": max(300, int(self.settings.REALTIME_VAD_SILENCE_MS)),
                 "create_response": create_response,
             },
             "modalities": modalities,
@@ -4159,17 +4165,31 @@ class PhoneRealtimeBridge:
             extra={"call_id": self.call_id, "reason": reason},
         )
 
+    def _has_caller_input_since_last_response(self) -> bool:
+        """True if the caller spoke since the agent last started speaking.
+
+        Uses the VAD speech-stopped time as well as the transcript time. In
+        OpenAI-first mode the model replies as soon as VAD ends the turn, often
+        before the caller's transcript arrives (~0.5-0.9s later), so checking
+        transcripts alone skipped valid replies and left callers in silence.
+        """
+        candidates = [
+            ts
+            for ts in (self._last_meaningful_transcript_at, self._last_speech_stopped_at)
+            if isinstance(ts, (int, float))
+        ]
+        if not candidates:
+            return False
+        latest_input = max(candidates)
+        if self._last_agent_response_at is None:
+            return True
+        return latest_input > self._last_agent_response_at
+
     async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
         if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
             return
         if response_id != "greeting":
-            if self._last_meaningful_transcript_at is None:
-                logger.info(
-                    "Skipping ElevenLabs TTS; no meaningful transcript yet",
-                    extra={"call_id": self.call_id, "response_id": response_id},
-                )
-                return
-            if self._last_agent_response_at is not None and self._last_meaningful_transcript_at <= self._last_agent_response_at:
+            if not self._has_caller_input_since_last_response():
                 logger.info(
                     "Skipping ElevenLabs TTS; no new caller speech",
                     extra={"call_id": self.call_id, "response_id": response_id},
