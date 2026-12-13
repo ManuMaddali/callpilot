@@ -51,10 +51,12 @@ def test_plumber_endpoint_inventory_snapshot() -> None:
     expected = sorted(
         [
             ("/api/phone/realtime/ws/{call_id}", ["WEBSOCKET"]),
+            ("/api/phone/realtime/ws/{call_id}/{path_token}", ["WEBSOCKET"]),
             ("/api/phone/twilio/inbound", ["GET", "POST"]),
             ("/api/phone/twilio/status", ["GET", "POST"]),
             ("/api/v1/auth/invite/accept", ["POST"]),
             ("/api/v1/auth/login", ["POST"]),
+            ("/api/v1/auth/reset-password", ["POST"]),
             ("/api/v1/auth/signup", ["POST"]),
             ("/api/v1/business/users", ["GET"]),
             ("/api/v1/me", ["GET"]),
@@ -70,12 +72,15 @@ def test_plumber_endpoint_inventory_snapshot() -> None:
             ("/api/v1/phone/calls", ["GET"]),
             ("/api/v1/phone/calls/debug-simulate", ["POST"]),
             ("/api/v1/phone/calls/{call_id}", ["GET"]),
+            ("/api/v1/phone/calltrace/calls", ["GET"]),
+            ("/api/v1/phone/calltrace/calls/{call_id}", ["GET"]),
             ("/api/v1/phone/context", ["GET"]),
             ("/api/v1/phone/context", ["POST"]),
             ("/api/v1/phone/knowledge", ["GET"]),
             ("/api/v1/phone/knowledge", ["POST"]),
             ("/api/v1/phone/knowledge/{entry_id}", ["DELETE"]),
             ("/api/v1/phone/simulate", ["POST"]),
+            ("/api/v1/phone/usage", ["GET"]),
             ("/api/v1/plumbers/onboarding", ["PUT"]),
             ("/health", ["GET"]),
         ]

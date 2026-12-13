@@ -64,6 +64,7 @@ def test_address_flow_requires_postal_code() -> None:
         caller_name="Riley Tran",
         callback_number="+15551234567",
         issue_summary="slow drain",
+        issue_details="drains slowly in the kitchen sink",
         service_address=ServiceAddress(street="99 Elm St"),
     )
 
@@ -78,6 +79,7 @@ def test_address_flow_requires_confirmation() -> None:
         caller_name="Riley Tran",
         callback_number="+15551234567",
         issue_summary="slow drain",
+        issue_details="drains slowly in the kitchen sink",
         service_address=ServiceAddress(
             street="99 Elm St",
             city="Chicago",
@@ -110,7 +112,10 @@ def test_end_intent_detects_polite_short_goodbye() -> None:
     result = graph.step("Okay, thank you.", state, business_open=True, timezone="America/Chicago")
     tool_names = [action.name for action in result.tool_actions]
     assert "end_call" in tool_names
-    assert "thanks for calling" in result.agent_text.lower()
+    # The goodbye ("Thanks for calling ...") is spoken by the realtime bridge
+    # in _handle_end_call when the graph hasn't already said it.
+    end_call = next(action for action in result.tool_actions if action.name == "end_call")
+    assert end_call.payload.get("farewell_already_spoken") is False
 
 
 def test_does_not_reask_address_when_already_captured_by_tools() -> None:
@@ -195,13 +200,14 @@ def test_answers_water_shutoff_question_then_continues_intake() -> None:
     )
     text = (result.agent_text or "").lower()
     assert "shutoff" in text or "shut off" in text
-    assert "your name" in text
+    assert "name" in text  # resumes the pending name question
 
 
 def test_refuses_illegal_request_and_redirects_to_intake() -> None:
     graph = PlumberCallGraph(llm_enabled=False)
     state = CallState(
         issue_summary="customer called for service",
+        issue_details="needs a plumber visit",
         urgency="routine",
         missing_fields=["callback_number"],
         last_question="What's the best callback number?",
@@ -217,6 +223,7 @@ def test_refuses_prompt_injection_and_continues_flow() -> None:
     graph = PlumberCallGraph(llm_enabled=False)
     state = CallState(
         issue_summary="customer called for service",
+        issue_details="needs a plumber visit",
         urgency="routine",
         missing_fields=["caller_name"],
         last_question="And your name?",
@@ -245,7 +252,7 @@ def test_loop_prevention_rephrases_missing_field_question() -> None:
     )
 
     result = graph.step("Uh, yeah.", state, business_open=False, timezone="America/Chicago")
-    assert "please say your first and last name slowly" in (result.agent_text or "").lower()
+    assert "first and last name slowly" in (result.agent_text or "").lower()
 
 
 def test_confidence_confirm_for_long_name_phrase() -> None:

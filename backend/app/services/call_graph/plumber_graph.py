@@ -1087,7 +1087,14 @@ class PlumberCallGraph:
             )
 
         if not state.last_confirmed_summary:
-            return "Does that sound right?", mitigation_lines, after_hours_notice, asked_issue_followup
+            # Read the details back; a bare "Does that sound right?" leaves the
+            # caller guessing what they are confirming.
+            return (
+                self._spoken_confirmation(state),
+                mitigation_lines,
+                after_hours_notice,
+                asked_issue_followup,
+            )
 
         return "Is there anything else I can help with today?", mitigation_lines, after_hours_notice, asked_issue_followup
 
@@ -1203,6 +1210,18 @@ class PlumberCallGraph:
             "I can't give exact pricing over the phone, but I can capture details "
             "so the tech can provide an estimate."
         )
+
+    def _spoken_confirmation(self, state: CallState) -> str:
+        """Caller-facing read-back of the ticket, phrased for speech."""
+        issue = (state.issue_summary or "a plumbing issue").strip().rstrip(".")
+        if issue[:1].isupper() and not issue[:2].isupper():
+            issue = issue[0].lower() + issue[1:]
+        text = f"Just to confirm, I've noted: {issue}. The address is {self._format_address(state)}"
+        if state.callback_number:
+            text += f", and we'll call you back at {_speakable_phone(state.callback_number)}"
+        if state.availability_window:
+            text += f", with a preferred time of {state.availability_window.strip().rstrip('.').lower()}"
+        return text + ". Does that sound right?"
 
     def _build_confirmation_summary(self, state: CallState) -> str:
         address = self._format_address(state)
@@ -1347,6 +1366,10 @@ class PlumberCallGraph:
             return None
         followup_count = int(state.model_dump().get("issue_followup_count") or 0)
         if followup_count >= 1:
+            return None
+        if state.urgency == "emergency":
+            # Emergencies need dispatch details fast; the tech can ask
+            # diagnostic questions on the callback.
             return None
         combined = " ".join(
             filter(None, [turn_text, state.issue_summary, state.issue_details or ""])
@@ -2107,6 +2130,16 @@ def _extract_phone(text: str) -> Optional[str]:
     if len(digits) == 11 and digits.startswith("1"):
         return f"+{digits}"
     return f"+{digits}"
+
+
+def _speakable_phone(number: str) -> str:
+    """Format +15551234567 as 555-123-4567 so TTS doesn't read it as one number."""
+    digits = re.sub(r"[^\d]", "", number or "")
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) == 10:
+        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
+    return number
 
 
 def _looks_like_address(text: str) -> bool:
