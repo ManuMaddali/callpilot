@@ -16,6 +16,70 @@ TWILIO_SAMPLE_RATE = 8000
 PCM_SAMPLE_WIDTH = 2  # bytes (16-bit)
 
 
+_DIGIT_WORDS = {
+    "0": "zero", "1": "one", "2": "two", "3": "three", "4": "four",
+    "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine",
+}
+# US phone numbers: +1 (555) 123-4567, 555.123.4567, 5551234567, ...
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?1[\s.-]?)?\(?(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})(?!\d)")
+# Standalone 5-digit numbers (ZIP codes), optionally ZIP+4.
+_ZIP_RE = re.compile(r"(?<![\d-])(\d{5})(?:-(\d{4}))?(?![\d-])")
+
+
+_US_STATES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "D.C.", "FL": "Florida",
+    "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana",
+    "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine",
+    "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+    "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
+    "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+    "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+    "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+}
+# Two-letter state code right before a ZIP code: "Lilburn, GA 30047".
+_STATE_BEFORE_ZIP_RE = re.compile(r"\b([A-Z]{2})(?=,?\s+\d{5}\b)")
+_STREET_SUFFIXES = {
+    "St": "Street", "Rd": "Road", "Ave": "Avenue", "Ln": "Lane", "Dr": "Drive",
+    "Blvd": "Boulevard", "Ct": "Court", "Pkwy": "Parkway", "Hwy": "Highway", "Cir": "Circle",
+}
+# Suffix after a street name and before a comma or the end: "12 Peachtree St, Atlanta".
+_STREET_SUFFIX_RE = re.compile(r"(?<=[A-Za-z] )(" + "|".join(_STREET_SUFFIXES) + r")\.?(?=,|$|\s*$)")
+
+
+def _spell_digits(digits: str) -> str:
+    return " ".join(_DIGIT_WORDS[d] for d in digits)
+
+
+def speech_friendly_text(text: str) -> str:
+    """Rewrite numbers so TTS reads them clearly and at a natural pace.
+
+    Fast TTS models rush or garble long digit strings ("one two three four...").
+    Phone numbers become three spoken groups separated by pauses, and ZIP codes
+    are read digit by digit. Street numbers and other short numbers are left alone.
+    """
+    if not text:
+        return text
+
+    def _phone(match: re.Match[str]) -> str:
+        area, prefix, line = match.groups()
+        return f"{_spell_digits(area)}, {_spell_digits(prefix)}, {_spell_digits(line)}"
+
+    def _zip(match: re.Match[str]) -> str:
+        spoken = _spell_digits(match.group(1))
+        if match.group(2):
+            spoken += ", " + _spell_digits(match.group(2))
+        return spoken
+
+    text = _PHONE_RE.sub(_phone, text)
+    text = _STATE_BEFORE_ZIP_RE.sub(lambda m: _US_STATES.get(m.group(1), m.group(1)), text)
+    text = _STREET_SUFFIX_RE.sub(lambda m: _STREET_SUFFIXES[m.group(1)], text)
+    return _ZIP_RE.sub(_zip, text)
+
+
+
 class ElevenLabsTTSConfigError(RuntimeError):
     pass
 
@@ -136,7 +200,7 @@ class ElevenLabsTTS:
         if self.output_format:
             params["output_format"] = self.output_format
         payload = {
-            "text": text,
+            "text": speech_friendly_text(text),
         }
         if self.model_id:
             payload["model_id"] = self.model_id
