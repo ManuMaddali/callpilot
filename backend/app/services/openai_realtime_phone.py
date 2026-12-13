@@ -4164,6 +4164,8 @@ class PhoneRealtimeBridge:
             "ElevenLabs TTS cancelled",
             extra={"call_id": self.call_id, "reason": reason},
         )
+        # Surface cut-off speech in CallTrace (previously only in server logs).
+        log_call_event(self.call_id, "elevenlabs_tts_cancelled", {"reason": reason})
 
     def _has_caller_input_since_last_response(self) -> bool:
         """True if the caller spoke since the agent last started speaking.
