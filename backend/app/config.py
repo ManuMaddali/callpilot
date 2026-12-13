@@ -1,3 +1,5 @@
+import os
+import tempfile
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
@@ -280,15 +282,23 @@ class Settings(BaseSettings):
         """Return True when running in a prod-like environment."""
         return self.ENV in {Environment.STAGING, Environment.PRODUCTION}
 
+    def _sqlite_file_path(self) -> Path:
+        # ":memory:" used to resolve to a real file literally named ":memory:",
+        # so test data leaked between runs. Use a fresh per-process temp file
+        # instead (a file, not true in-memory, so app threads share tables).
+        if self.SQLITE_PATH.strip() == ":memory:":
+            return Path(tempfile.gettempdir()) / f"smbs_agent_test_{os.getpid()}.db"
+        return Path(self.SQLITE_PATH).expanduser().resolve()
+
     @property
     def sqlite_sync_url(self) -> str:
         """Return the SQLite sync URL."""
-        return f"sqlite+pysqlite:///{Path(self.SQLITE_PATH).expanduser().resolve()}"
+        return f"sqlite+pysqlite:///{self._sqlite_file_path()}"
 
     @property
     def sqlite_async_url(self) -> str:
         """Return the SQLite async URL."""
-        return f"sqlite+aiosqlite:///{Path(self.SQLITE_PATH).expanduser().resolve()}"
+        return f"sqlite+aiosqlite:///{self._sqlite_file_path()}"
 
     @property
     def sync_database_url(self) -> str:
