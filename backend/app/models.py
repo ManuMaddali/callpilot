@@ -447,7 +447,9 @@ class AuthInvite(Base):
         default=uuid.uuid4,
     )
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
-    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    # Indexed via ix_auth_invites_email in __table_args__; index=True here would
+    # declare the same index name twice.
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     business_id: Mapped[int] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"),
         nullable=False,

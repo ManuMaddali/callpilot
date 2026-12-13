@@ -353,8 +353,11 @@ def test_twilio_inbound_rejects_invalid_signature_when_enabled(monkeypatch) -> N
         data=params,
         headers={"X-Twilio-Signature": "bad"},
     )
-    assert response.status_code in {401, 403}
-    assert response.status_code != 200
+    # Rejected calls get graceful TwiML (so callers don't hear Twilio's
+    # "application error"), but must never be connected to the AI stream.
+    assert response.status_code == 200
+    assert "<Stream" not in response.text
+    assert "unable to take your call" in response.text
 
 
 def test_twilio_inbound_accepts_valid_signature_when_enabled(monkeypatch) -> None:
@@ -417,7 +420,10 @@ def test_twilio_webhooks_require_signature_when_enabled(monkeypatch) -> None:
 
     inbound = client.post("/api/phone/twilio/inbound", data={"CallSid": "CA1", "To": "+15550001111"})
     status = client.post("/api/phone/twilio/status", data={"CallSid": "CA1", "CallStatus": "completed"})
-    assert inbound.status_code == 403
+    # Inbound answers with a graceful TwiML refusal and never opens a stream.
+    assert inbound.status_code == 200
+    assert "<Stream" not in inbound.text
+    assert "unable to take your call" in inbound.text
     assert status.status_code == 403
 
 

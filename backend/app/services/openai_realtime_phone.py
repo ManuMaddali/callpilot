@@ -62,6 +62,7 @@ from app.services.elevenlabs_tts import (
     ElevenLabsTTS,
     ElevenLabsTTSConfigError,
 )
+from app.services.realtime_ga_compat import legacy_event_type, to_ga_client_event
 
 logger = get_logger(__name__)
 commit_logger = get_logger("app.realtime_commit")
@@ -511,7 +512,7 @@ class PhoneRealtimeBridge:
                 },
             )
             try:
-                await openai_ws.send(json.dumps(payload))
+                await openai_ws.send(json.dumps(to_ga_client_event(payload)))
             except Exception:
                 logger.exception(
                     "OPENAI_SEND_ERROR",
@@ -1966,9 +1967,10 @@ class PhoneRealtimeBridge:
 
         model = self.model
         uri = f"wss://api.openai.com/v1/realtime?model={model}"
+        # GA Realtime API: the "OpenAI-Beta: realtime=v1" header was retired on
+        # May 12, 2026 and now makes OpenAI close the socket immediately.
         headers = {
             "Authorization": f"Bearer {api_key}",
-            "OpenAI-Beta": "realtime=v1",
         }
 
         logger.debug(
@@ -3089,9 +3091,10 @@ class PhoneRealtimeBridge:
                     logger.debug("Non-JSON OpenAI frame", extra={"call_id": self.call_id})
                     continue
 
-                event_type = payload.get("type")
-                # Normalize OpenAI Realtime event types across schema variants.
-                raw_event_type = event_type
+                raw_event_type = payload.get("type")
+                # Normalize OpenAI Realtime event types across schema variants
+                # (GA renamed several beta events; handlers below use beta names).
+                event_type = legacy_event_type(raw_event_type)
                 if time.time() - probe_start_ts <= 3.0:
                     try:
                         keys = list(payload.keys())[:20] if isinstance(payload, dict) else []

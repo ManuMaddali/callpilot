@@ -32,4 +32,4 @@ jobs:
 
       - name: Run plumber call graph and prompt hardening regressions
         run: |
-          pytest -q tests/test_plumber_call_graph.py tests/test_prompt_hardening.py
+          pytest -q tests/test_plumber_call_graph.py tests/test_prompt_hardening.py tests/test_plumber_call_scenarios.py tests/test_realtime_ga_compat.py

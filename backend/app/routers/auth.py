@@ -114,7 +114,13 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
 
 @router.post("/reset-password", status_code=status.HTTP_200_OK)
 def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
-    """Reset a user's password by email. Simple direct reset (no email verification)."""
+    """Reset a user's password by email. Simple direct reset (no email verification).
+
+    Without a verification step, anyone who knows an email could take over that
+    account, so this is disabled in production until an emailed-token flow exists.
+    """
+    if get_settings().is_production:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     user = db.execute(select(User).where(User.email == payload.email.lower())).scalar_one_or_none()
     if user is None:
         # Return success even if user not found to avoid email enumeration
