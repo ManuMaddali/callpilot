@@ -30,7 +30,14 @@ def _run_scenario(scenario: Scenario) -> Tuple[List[str], CallState]:
         result = graph.step(turn, state, business_open=True, timezone="America/New_York")
         transcript.append(f"AGENT: {result.agent_text}")
         state = result.state
-        if any(action.name == "end_call" for action in result.tool_actions):
+        end_actions = [action for action in result.tool_actions if action.name == "end_call"]
+        if end_actions:
+            # The realtime bridge speaks the goodbye when the graph hasn't
+            # (see PhoneRealtimeBridge._handle_end_call); mirror that here.
+            if not (end_actions[0].payload or {}).get("farewell_already_spoken"):
+                transcript.append(
+                    "AGENT: Thanks for calling. If you need anything else, call us back. Goodbye."
+                )
             break
 
     print(f"\n--- {scenario.name} ---")
@@ -142,7 +149,8 @@ def test_zip_only_prompts_for_street() -> None:
     )
     transcript, _state = _run_scenario(scenario)
 
-    assert any("service address" in line.lower() for line in transcript)
+    # After a bare ZIP, the agent should ask for the street part of the address.
+    assert any("street address" in line.lower() for line in transcript[-1:])
 
 
 def test_non_emergency_requires_availability() -> None:
