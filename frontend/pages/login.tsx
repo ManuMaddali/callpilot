@@ -152,11 +152,6 @@ export default function LoginPage() {
               >
                 {submitting ? "Signing in…" : "Log in"}
               </button>
-              <p className="text-center text-xs text-muted-foreground">
-                <Link href="/reset-password" className="font-medium text-cyan-300 hover:text-cyan-200">
-                  Forgot password?
-                </Link>
-              </p>
             </form>
 
             <div className="mt-4 space-y-3 text-center">

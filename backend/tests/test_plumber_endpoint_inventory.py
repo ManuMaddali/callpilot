@@ -73,6 +73,7 @@ def test_plumber_endpoint_inventory_equals_snapshot() -> None:
             ("/api/phone/twilio/status", ["GET", "POST"]),
             ("/api/v1/auth/invite/accept", ["POST"]),
             ("/api/v1/auth/login", ["POST"]),
+            ("/api/v1/auth/reset-password", ["POST"]),
             ("/api/v1/auth/signup", ["POST"]),
             ("/api/v1/me", ["GET"]),
             ("/api/v1/business/users", ["GET"]),
@@ -94,6 +95,7 @@ def test_plumber_endpoint_inventory_equals_snapshot() -> None:
             ("/api/v1/phone/knowledge", ["POST"]),
             ("/api/v1/phone/knowledge/{entry_id}", ["DELETE"]),
             ("/api/v1/phone/simulate", ["POST"]),
+            ("/api/v1/phone/usage", ["GET"]),
             ("/api/v1/plumbers/onboarding", ["PUT"]),
             ("/health", ["GET"]),
         ]
