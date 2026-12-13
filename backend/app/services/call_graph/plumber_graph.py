@@ -573,11 +573,13 @@ class PlumberCallGraph:
         model: str = "gpt-4o-mini",
         llm_enabled: bool = True,
         fast_mode: bool = False,
+        llm_timeout_s: float = LLM_TIMEOUT_S,
     ) -> None:
         self.vertical_type = (vertical_type or "plumber").strip().lower()
         self.model = model
         self.llm_enabled = llm_enabled
         self.fast_mode = fast_mode
+        self.llm_timeout_s = llm_timeout_s
 
     def step(
         self,
@@ -1667,7 +1669,7 @@ class PlumberCallGraph:
 
     def _chat_json(self, system_prompt: str, user_payload: str) -> Dict[str, Any]:
         try:
-            client = OpenAI(api_key=get_settings().OPENAI_API_KEY, timeout=LLM_TIMEOUT_S, max_retries=0)
+            client = OpenAI(api_key=get_settings().OPENAI_API_KEY, timeout=self.llm_timeout_s, max_retries=0)
             completion = client.chat.completions.create(
                 model=self.model,
                 messages=[
@@ -1675,7 +1677,7 @@ class PlumberCallGraph:
                     {"role": "user", "content": user_payload},
                 ],
                 temperature=0.2,
-                timeout=LLM_TIMEOUT_S,
+                timeout=self.llm_timeout_s,
             )
             content = completion.choices[0].message.content if completion.choices else ""
             return json.loads(content or "")
