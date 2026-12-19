@@ -134,6 +134,20 @@ def get_phone_agent_context(db: Session, business_id: int) -> Tuple[Business, Op
     return business, config
 
 
+# After the agent says goodbye, how long to wait for a "wait, one more thing" before hanging up.
+AGENT_FAREWELL_GRACE_S = 1.5
+_TERMINAL_FAREWELL_PATTERNS = (
+    re.compile(r"\b(good ?bye|bye)\b"),
+    re.compile(r"\bhave an? (great|good|nice|wonderful) (day|night|evening|one|weekend)\b"),
+)
+
+
+def is_terminal_farewell(text: Optional[str]) -> bool:
+    """The agent is signing off ("...have a great day. Goodbye."), not greeting."""
+    lowered = (text or "").lower()
+    return any(pattern.search(lowered) for pattern in _TERMINAL_FAREWELL_PATTERNS)
+
+
 def call_event_log_dir() -> str:
     """Where per-call event logs live. Point CALL_EVENT_LOG_DIR at a persistent
     volume in production; the default is on the container disk, which is wiped
@@ -473,6 +487,8 @@ class PhoneRealtimeBridge:
         self._end_call_triggered = False
         self._twilio_call_sid: Optional[str] = None
         self._tts_playback_ends_at: Optional[float] = None
+        self._caller_speech_count = 0
+        self._farewell_hangup_task: Optional[asyncio.Task] = None
         self._silence_reprompted_turns: set[int] = set()
         self._response_fallback_turns: set[int] = set()
 
@@ -1102,6 +1118,31 @@ class PhoneRealtimeBridge:
             {"reason": reason, "required_missing_fields": list(required_missing_fields or [])},
         )
         return True
+
+    def _maybe_schedule_agent_farewell_hangup(self, text: Optional[str]) -> None:
+        if self._end_call_triggered or not is_terminal_farewell(text):
+            return
+        task = self._farewell_hangup_task
+        if task is not None and not task.done():
+            return
+        self._farewell_hangup_task = asyncio.create_task(
+            self._hang_up_after_agent_farewell(self._caller_speech_count),
+            name=f"farewell_hangup_{self.call_id}",
+        )
+
+    async def _hang_up_after_agent_farewell(self, caller_speech_count_at_farewell: int) -> None:
+        """The agent signed off on its own: hang up once its goodbye has played,
+        unless the caller starts talking again ("wait, one more thing")."""
+        await self._wait_for_agent_audio_to_finish(timeout_s=12.0)
+        await asyncio.sleep(AGENT_FAREWELL_GRACE_S)
+        if self._caller_speech_count != caller_speech_count_at_farewell:
+            log_call_event(self.call_id, "agent_goodbye_hangup_skipped", {"reason": "caller_kept_talking"})
+            return
+        if self._end_call_triggered:
+            return
+        self._end_call_triggered = True
+        log_call_event(self.call_id, "end_call_decided", {"reason": "agent_goodbye"})
+        await self._execute_tool_action(ToolAction(name="end_call", payload={"farewell_already_spoken": True}))
 
     @staticmethod
     def _is_farewell_text(text: Optional[str]) -> bool:
@@ -3389,6 +3430,7 @@ class PhoneRealtimeBridge:
                     now = time.monotonic()
                     self._finalize_generation += 1
                     self._last_speech_started_at = now
+                    self._caller_speech_count += 1
                     self._speech_started_at = now
                     self._had_voiced_audio = True
                     self._last_voice_at = now
@@ -3798,6 +3840,9 @@ class PhoneRealtimeBridge:
                         self._agent_transcript_written_for_response_ids.add(response_id)
                     if self._use_elevenlabs_tts and full_text:
                         await self._start_elevenlabs_tts(full_text, response_id)
+                    elif full_text:
+                        self._last_agent_text = full_text
+                        self._maybe_schedule_agent_farewell_hangup(full_text)
                     continue
 
                 if event_type in {
@@ -4346,6 +4391,8 @@ class PhoneRealtimeBridge:
             self._last_agent_response_at = time.monotonic()
             self._last_agent_text = text
             self._last_agent_text_at = time.monotonic()
+        if not system_speech:
+            self._maybe_schedule_agent_farewell_hangup(text)
 
     async def _run_elevenlabs_tts(
         self,

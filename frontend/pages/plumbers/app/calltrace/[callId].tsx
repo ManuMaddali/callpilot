@@ -2,12 +2,12 @@ import type { ReactElement } from "react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { ChevronLeft, Download, Loader2 } from "lucide-react";
+import { Check, ChevronLeft, Copy, Download, Loader2 } from "lucide-react";
 
 import { withProtectedPage } from "@/components/ProtectedRoute";
 import PlumberLayout from "@/components/plumbers/PlumberLayout";
 import { Button } from "@/components/ui/button";
-import { downloadCallTraceExport, useCallTraceDetail } from "@/hooks/useCallTrace";
+import { copyCallTraceExport, downloadCallTraceExport, useCallTraceDetail } from "@/hooks/useCallTrace";
 import { cn } from "@/lib/utils";
 
 function formatDateTime(value?: string | null): string {
@@ -44,6 +44,25 @@ function CallTraceDetailPage() {
   const [showRawDebug, setShowRawDebug] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    if (!callId) {
+      return;
+    }
+    setCopying(true);
+    setDownloadError(null);
+    try {
+      await copyCallTraceExport(callId);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "Copy failed");
+    } finally {
+      setCopying(false);
+    }
+  }
 
   async function handleDownload() {
     if (!callId) {
@@ -84,6 +103,21 @@ function CallTraceDetailPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
+            onClick={() => void handleCopy()}
+            disabled={!callId || copying}
+            title="Copy this call's debug text to paste into a chat (phone numbers masked)"
+          >
+            {copying ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : copied ? (
+              <Check className="mr-2 h-4 w-4" />
+            ) : (
+              <Copy className="mr-2 h-4 w-4" />
+            )}
+            {copied ? "Copied" : "Copy for debugging"}
+          </Button>
+          <Button
+            variant="outline"
             onClick={() => void handleDownload()}
             disabled={!callId || downloading}
             title="Download this call as a text file for debugging (phone numbers masked)"
@@ -97,7 +131,7 @@ function CallTraceDetailPage() {
         </div>
       </div>
       {downloadError ? (
-        <p className="text-sm text-destructive">Couldn&apos;t download this call: {downloadError}</p>
+        <p className="text-sm text-destructive">Couldn&apos;t export this call: {downloadError}</p>
       ) : null}
 
       {loading ? (

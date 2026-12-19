@@ -232,17 +232,30 @@ export function useCallTraceDetail(callId?: string | null) {
 }
 
 
-/** Download one call as a readable text file (phone numbers masked). */
-export async function downloadCallTraceExport(callId: string): Promise<void> {
+/** Fetch one call as readable debug text (phone numbers masked). */
+export async function fetchCallTraceExportText(callId: string): Promise<string> {
   const token = typeof window === "undefined" ? null : window.localStorage.getItem("lag_token");
   const response = await fetch(
     `${getApiBaseUrl()}/phone/calltrace/calls/${encodeURIComponent(callId)}/export`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   );
+  const body = await response.text();
   if (!response.ok) {
-    throw new ApiError(response.statusText || "Download failed", response.status, await response.text());
+    throw new ApiError(response.statusText || "Export failed", response.status, body);
   }
-  const blob = await response.blob();
+  return body;
+}
+
+/** Copy one call's debug text to the clipboard, ready to paste into a chat. */
+export async function copyCallTraceExport(callId: string): Promise<void> {
+  const text = await fetchCallTraceExportText(callId);
+  await navigator.clipboard.writeText(text);
+}
+
+/** Download one call as a readable text file (phone numbers masked). */
+export async function downloadCallTraceExport(callId: string): Promise<void> {
+  const text = await fetchCallTraceExportText(callId);
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
