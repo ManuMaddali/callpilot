@@ -212,3 +212,73 @@ def test_still_here_reprompt_waits_for_new_caller_speech() -> None:
     bridge._cancel_elevenlabs_tts = fake_cancel
     asyncio.run(bridge._start_elevenlabs_tts("I'm still here with you.", "call_graph_abc"))
     assert started == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Perfect. We'll see you tomorrow. Thanks for calling. Have a great day. Goodbye.", True),
+        ("Okay, bye!", True),
+        ("Have a good one!", True),
+        ("Thank you for calling Alio Plumbing. How can I assist you today?", False),
+        ("Is there anything else I can help with?", False),
+        ("Thanks, Sky. What's the best phone number to reach you?", False),
+    ],
+)
+def test_terminal_farewell_detection(text, expected) -> None:
+    assert bridge_module.is_terminal_farewell(text) is expected
+
+
+def _goodbye_bridge(monkeypatch, *, caller_talks_during_grace: bool):
+    monkeypatch.setattr(bridge_module, "AGENT_FAREWELL_GRACE_S", 0)
+    bridge = object.__new__(PhoneRealtimeBridge)
+    bridge.call_id = "test-call"
+    bridge._end_call_triggered = False
+    bridge._caller_speech_count = 3
+    bridge._farewell_hangup_task = None
+    executed: list = []
+
+    async def fake_wait(timeout_s=10.0):
+        if caller_talks_during_grace:
+            bridge._caller_speech_count += 1
+
+    async def fake_execute(action):
+        executed.append(action)
+        return {"ok": True}
+
+    bridge._wait_for_agent_audio_to_finish = fake_wait
+    bridge._execute_tool_action = fake_execute
+    return bridge, executed
+
+
+def test_agent_goodbye_hangs_up_after_it_plays(monkeypatch) -> None:
+    bridge, executed = _goodbye_bridge(monkeypatch, caller_talks_during_grace=False)
+
+    async def scenario():
+        bridge._maybe_schedule_agent_farewell_hangup(
+            "Thanks for calling. Have a great day. Goodbye."
+        )
+        await bridge._farewell_hangup_task
+
+    asyncio.run(scenario())
+    assert [a.name for a in executed] == ["end_call"]
+    assert executed[0].payload == {"farewell_already_spoken": True}
+    assert bridge._end_call_triggered is True
+
+
+def test_agent_goodbye_waits_if_caller_keeps_talking(monkeypatch) -> None:
+    bridge, executed = _goodbye_bridge(monkeypatch, caller_talks_during_grace=True)
+
+    async def scenario():
+        bridge._maybe_schedule_agent_farewell_hangup("Have a great day. Goodbye.")
+        await bridge._farewell_hangup_task
+
+    asyncio.run(scenario())
+    assert executed == []
+    assert bridge._end_call_triggered is False
+
+
+def test_non_goodbye_reply_schedules_nothing(monkeypatch) -> None:
+    bridge, _ = _goodbye_bridge(monkeypatch, caller_talks_during_grace=False)
+    bridge._maybe_schedule_agent_farewell_hangup("What's the address where you need service?")
+    assert bridge._farewell_hangup_task is None
