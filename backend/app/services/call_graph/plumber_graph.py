@@ -1851,6 +1851,39 @@ class PlumberCallGraph:
             return True
         return False
 
+    def is_explicit_goodbye(self, text: str) -> bool:
+        """Caller is clearly leaving, whatever was asked last.
+
+        Narrower than _is_hard_end_intent: a bare "thank you" or "all good"
+        mid-intake is not treated as a goodbye, but "bye" or "end the call" is.
+        """
+        normalized = _normalize_intent_text(text)
+        if not normalized:
+            return False
+        goodbye_phrases = [
+            "bye",
+            "bye bye",
+            "goodbye",
+            "good bye",
+            "see ya",
+            "see you",
+            "see you later",
+            "talk to you later",
+            "have a good one",
+            "have a good day",
+            "have a great day",
+            "have a nice day",
+            "take care",
+            "hang up",
+            "disconnect",
+            "end the call",
+            "end call",
+        ]
+        return any(_contains_phrase(normalized, phrase) for phrase in goodbye_phrases)
+
+    def is_end_call_intent(self, text: str) -> bool:
+        return self._is_end_call_intent(text)
+
     def _is_hard_end_intent(self, text: str) -> bool:
         normalized = _normalize_intent_text(text)
         if not normalized:

@@ -73,6 +73,7 @@ def _stream_twiml(
         f'      <Parameter name="call_id" value="{call_id}" />'
         "    </Stream>"
         "  </Connect>"
+        "  <Hangup/>"
         "</Response>"
     )
 
