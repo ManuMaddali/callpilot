@@ -156,3 +156,59 @@ def test_farewell_speech_bypasses_caller_speech_gate(monkeypatch) -> None:
 
     asyncio.run(scenario())
     assert started == ["farewell_abc"]
+
+
+@pytest.mark.parametrize(
+    "caller_says",
+    [
+        "Can someone come take care of my water heater?",
+        "I'll see you guys tomorrow then?",
+        "My neighbor said to call you, see your site?",
+    ],
+)
+def test_plumbing_requests_that_sound_like_goodbyes_do_not_end_call(caller_says: str) -> None:
+    bridge = _bridge(last_agent_text="What's going on with the plumbing today?")
+    assert (
+        bridge._should_end_call_after_turn(
+            caller_says, ["issue_summary"], graph_requested_end=False
+        )
+        is False
+    )
+
+
+def test_no_to_an_intake_anything_else_question_does_not_end_call() -> None:
+    bridge = _bridge(last_agent_text="Is there anything else going on with the leak, like a smell?")
+    assert (
+        bridge._should_end_call_after_turn(
+            "No, it's just dripping.", ["service_address"], graph_requested_end=False
+        )
+        is False
+    )
+
+
+def test_still_here_reprompt_waits_for_new_caller_speech() -> None:
+    started: list[str] = []
+    bridge = object.__new__(PhoneRealtimeBridge)
+    bridge.call_id = "test-call"
+    bridge._use_elevenlabs_tts = True
+    bridge._fallback_to_openai_audio = False
+    bridge._last_meaningful_transcript_at = 10.0
+    bridge._last_speech_stopped_at = 10.0
+    bridge._last_agent_response_at = 12.0
+    bridge._last_agent_text = "What's the address?"
+    bridge._last_agent_text_at = time.monotonic()
+    bridge._elevenlabs_response_ids = set()
+    bridge._elevenlabs = object()
+    bridge._elevenlabs_lock = asyncio.Lock()
+    bridge._elevenlabs_task = None
+
+    async def fake_run(text, response_id, cancel_event):
+        started.append(response_id)
+
+    async def fake_cancel(reason):
+        return None
+
+    bridge._run_elevenlabs_tts = fake_run
+    bridge._cancel_elevenlabs_tts = fake_cancel
+    asyncio.run(bridge._start_elevenlabs_tts("I'm still here with you.", "call_graph_abc"))
+    assert started == []

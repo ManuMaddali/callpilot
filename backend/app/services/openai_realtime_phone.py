@@ -1081,7 +1081,7 @@ class PhoneRealtimeBridge:
         if graph is None:
             return False
         reason: Optional[str] = None
-        if self._agent_asked_anything_else() and graph.is_end_call_intent(turn_text):
+        if self._agent_asked_closing_question() and graph.is_end_call_intent(turn_text):
             reason = "declined_anything_else"
         elif graph.is_explicit_goodbye(turn_text):
             reason = "caller_goodbye"
@@ -1142,6 +1142,29 @@ class PhoneRealtimeBridge:
             )
             return False
         return True
+
+    def _agent_asked_closing_question(self) -> bool:
+        """The agent's last line was the wrap-up question, not an intake question.
+
+        "Is there anything else going on with the leak?" is intake; a "no" there
+        must not hang up. "Is there anything else I can help with?" is the close.
+        """
+        last_text = (self._last_agent_text or "").lower()
+        if not last_text:
+            return False
+        phrases = (
+            "anything else i can help",
+            "anything else i can do",
+            "anything else you need",
+            "anything else we can help",
+            "help you with anything else",
+            "help with anything else",
+            "anything else for you",
+            "anything else today",
+            "anything more i can help",
+            "anything more i can do",
+        )
+        return any(phrase in last_text for phrase in phrases)
 
     def _agent_asked_anything_else(self) -> bool:
         last_text = (self._last_agent_text or "").lower()
@@ -4269,7 +4292,8 @@ class PhoneRealtimeBridge:
     async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
         if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
             return
-        system_speech = response_id == "greeting" or response_id.startswith(("call_graph_", "farewell_"))
+        # Only the greeting and the final goodbye may speak without new caller input.
+        system_speech = response_id == "greeting" or response_id.startswith("farewell_")
         if not system_speech:
             if not self._has_caller_input_since_last_response():
                 logger.info(
@@ -4732,8 +4756,9 @@ class PhoneRealtimeBridge:
         call_sid = call_sid or self._twilio_call_sid
 
         args = args or {}
+        log_call_event(self.call_id, "end_call_started", {"has_call_sid": bool(call_sid)})
         # The model usually answers "no" / "bye" with its own goodbye; let it finish first.
-        await self._wait_for_agent_audio_to_finish()
+        await self._wait_for_agent_audio_to_finish(timeout_s=6.0)
         farewell_already_spoken = bool(args.get("farewell_already_spoken")) or self._is_farewell_text(
             self._last_agent_text
         )
@@ -4746,7 +4771,7 @@ class PhoneRealtimeBridge:
                 elif self._openai_ws is not None and not self._openai_ws.closed:
                     await self._send_agent_text(self._openai_ws, fallback_farewell)
                     await asyncio.sleep(self._farewell_playback_delay_seconds(fallback_farewell))
-                await self._wait_for_agent_audio_to_finish()
+                await self._wait_for_agent_audio_to_finish(timeout_s=6.0)
             except Exception:
                 logger.exception("Failed to speak farewell", extra={"call_id": self.call_id})
 
