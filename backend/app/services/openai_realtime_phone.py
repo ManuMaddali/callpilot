@@ -464,6 +464,8 @@ class PhoneRealtimeBridge:
         self._guardrail_turn_threshold = int(os.getenv("CALL_GRAPH_GUARDRAIL_TURNS") or 2)
         self._guardrail_instructions: Optional[str] = None
         self._end_call_triggered = False
+        self._twilio_call_sid: Optional[str] = None
+        self._tts_playback_ends_at: Optional[float] = None
         self._silence_reprompted_turns: set[int] = set()
         self._response_fallback_turns: set[int] = set()
 
@@ -1000,11 +1002,16 @@ class PhoneRealtimeBridge:
             self._call_state = result.state
             asyncio.create_task(self._persist_call_state_patch_async(result.state_patch, turn_number))
 
-            for action in result.tool_actions:
-                if action.name == "end_call":
-                    if not self._should_allow_end_call(result.required_missing_fields):
-                        continue
-                    self._end_call_triggered = True
+            actions = [action for action in result.tool_actions if action.name != "end_call"]
+            graph_requested_end = len(actions) != len(result.tool_actions)
+            if self._should_end_call_after_turn(
+                turn_text,
+                result.required_missing_fields,
+                graph_requested_end=graph_requested_end,
+            ):
+                self._end_call_triggered = True
+                actions.append(ToolAction(name="end_call", payload={"farewell_already_spoken": False}))
+            for action in actions:
                 tool_result = await self._execute_tool_action(action)
                 event = {
                     "name": action.name,
@@ -1054,6 +1061,74 @@ class PhoneRealtimeBridge:
                     "required_missing_fields": result.required_missing_fields,
                 },
             )
+
+    def _should_end_call_after_turn(
+        self,
+        turn_text: str,
+        required_missing_fields: List[str],
+        *,
+        graph_requested_end: bool,
+    ) -> bool:
+        """Decide whether the caller's latest turn should end the call.
+
+        A caller who says "no" to "anything else?" or says goodbye has to be
+        let go even if the graph still thinks a field is missing; holding them
+        on the line is worse than an incomplete record.
+        """
+        if self._end_call_triggered:
+            return False
+        graph = self._call_graph
+        if graph is None:
+            return False
+        reason: Optional[str] = None
+        if self._agent_asked_anything_else() and graph.is_end_call_intent(turn_text):
+            reason = "declined_anything_else"
+        elif graph.is_explicit_goodbye(turn_text):
+            reason = "caller_goodbye"
+        elif graph_requested_end and self._should_allow_end_call(required_missing_fields):
+            reason = "graph_end_intent"
+        if reason is None:
+            return False
+        log_call_event(
+            self.call_id,
+            "end_call_decided",
+            {"reason": reason, "required_missing_fields": list(required_missing_fields or [])},
+        )
+        return True
+
+    @staticmethod
+    def _is_farewell_text(text: Optional[str]) -> bool:
+        lowered = (text or "").lower()
+        if not lowered:
+            return False
+        phrases = (
+            "goodbye",
+            "bye",
+            "have a great day",
+            "have a good day",
+            "have a nice day",
+            "have a great night",
+            "have a good night",
+            "thanks for calling",
+            "thank you for calling",
+            "take care",
+        )
+        return any(phrase in lowered for phrase in phrases)
+
+    async def _wait_for_agent_audio_to_finish(self, timeout_s: float = 10.0) -> None:
+        """Wait until the model reply is generated, spoken, and played out on the call."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if not self._model_response_in_flight and not self._is_elevenlabs_active():
+                break
+            await asyncio.sleep(0.1)
+        ends_at = self._tts_playback_ends_at
+        if ends_at is not None:
+            remaining = ends_at - time.monotonic()
+            if remaining > 0:
+                await asyncio.sleep(min(remaining, max(0.0, deadline - time.monotonic())))
+        # Small buffer for audio still in Twilio's playback queue.
+        await asyncio.sleep(0.4)
 
     def _should_allow_end_call(self, required_missing_fields: List[str]) -> bool:
         if self._end_call_triggered:
@@ -2038,7 +2113,10 @@ class PhoneRealtimeBridge:
                 "NATURALITY (OPENAI-FIRST):\n"
                 "- Keep responses conversational and human.\n"
                 "- If required intake fields are still missing, ask for ONE missing field at the end of your response.\n"
-                "- Do not repeat a question if the caller already answered it.\n\n"
+                "- Do not repeat a question if the caller already answered it.\n"
+                "- ENDING: if the caller says no to 'anything else', says that's all, or says goodbye, "
+                "reply with ONE short goodbye such as \"Thanks for calling, have a great day. Goodbye.\" "
+                "Do not ask another question or add anything after it. The system hangs up after your goodbye.\n\n"
             )
         else:
             flow_rules += (
@@ -2764,6 +2842,7 @@ class PhoneRealtimeBridge:
                     start_count += 1
                     start_meta = payload.get("start", {})
                     self.stream_sid = start_meta.get("streamSid") or payload.get("streamSid")
+                    self._twilio_call_sid = start_meta.get("callSid") or self._twilio_call_sid
                     logger.info(
                         "Twilio stream started",
                         extra={
@@ -4190,7 +4269,8 @@ class PhoneRealtimeBridge:
     async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
         if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
             return
-        if response_id != "greeting":
+        system_speech = response_id == "greeting" or response_id.startswith(("call_graph_", "farewell_"))
+        if not system_speech:
             if not self._has_caller_input_since_last_response():
                 logger.info(
                     "Skipping ElevenLabs TTS; no new caller speech",
@@ -4248,6 +4328,7 @@ class PhoneRealtimeBridge:
         self._state = ConversationState.SPEAKING
         start_at = time.monotonic()
         first_audio_at: Optional[float] = None
+        audio_seconds_sent = 0.0
         log_call_event(self.call_id, "elevenlabs_tts_start", {"response_id": response_id})
 
         try:
@@ -4267,8 +4348,13 @@ class PhoneRealtimeBridge:
                     response_id=response_id,
                     context="elevenlabs_tts",
                 )
+                # 8 kHz mu-law is 8000 bytes per second of audio.
+                audio_seconds_sent += len(ulaw_bytes) / 8000.0
+                is_first_chunk = first_audio_at is None
                 if first_audio_at is None:
                     first_audio_at = time.monotonic()
+                self._tts_playback_ends_at = first_audio_at + audio_seconds_sent
+                if is_first_chunk:
                     latency_ms = int((first_audio_at - start_at) * 1000)
                     if self._pending_turn and self._pending_turn.get("first_audio_delta_at") is None:
                         self._pending_turn["first_audio_delta_at"] = first_audio_at
@@ -4643,23 +4729,46 @@ class PhoneRealtimeBridge:
                 if owns_db and db is not None:
                     db.close()
 
-        args = args or {}
-        farewell_already_spoken = bool(args.get("farewell_already_spoken"))
-        if not farewell_already_spoken and self._openai_ws is not None and not self._openai_ws.closed:
-            business_name = (self.business_name or "our business").strip()
-            fallback_farewell = (
-                f"Thanks for calling {business_name}. If you need anything else, call us back. Goodbye."
-            )
-            with contextlib.suppress(Exception):
-                await self._send_agent_text(self._openai_ws, fallback_farewell)
-                await asyncio.sleep(self._farewell_playback_delay_seconds(fallback_farewell))
+        call_sid = call_sid or self._twilio_call_sid
 
+        args = args or {}
+        # The model usually answers "no" / "bye" with its own goodbye; let it finish first.
+        await self._wait_for_agent_audio_to_finish()
+        farewell_already_spoken = bool(args.get("farewell_already_spoken")) or self._is_farewell_text(
+            self._last_agent_text
+        )
+        if not farewell_already_spoken:
+            business_name = (self.business_name or "our business").strip()
+            fallback_farewell = f"Thanks for calling {business_name}. Have a great day. Goodbye."
+            try:
+                if self._use_elevenlabs_tts and not self._fallback_to_openai_audio:
+                    await self._start_elevenlabs_tts(fallback_farewell, f"farewell_{uuid.uuid4().hex}")
+                elif self._openai_ws is not None and not self._openai_ws.closed:
+                    await self._send_agent_text(self._openai_ws, fallback_farewell)
+                    await asyncio.sleep(self._farewell_playback_delay_seconds(fallback_farewell))
+                await self._wait_for_agent_audio_to_finish()
+            except Exception:
+                logger.exception("Failed to speak farewell", extra={"call_id": self.call_id})
+
+        log_call_event(
+            self.call_id,
+            "end_call_hangup",
+            {"farewell_already_spoken": farewell_already_spoken, "has_call_sid": bool(call_sid)},
+        )
         account_sid = self.settings.TWILIO_ACCOUNT_SID
         auth_token = self.settings.TWILIO_AUTH_TOKEN
         if account_sid and auth_token and call_sid:
-            with contextlib.suppress(Exception):
+            try:
                 twilio_client = TwilioClient(account_sid, auth_token)
-                twilio_client.calls(call_sid).update(status="completed")
+                await asyncio.to_thread(twilio_client.calls(call_sid).update, status="completed")
+            except Exception as exc:
+                logger.exception("Twilio hangup failed", extra={"call_id": self.call_id})
+                log_call_event(self.call_id, "end_call_hangup_error", {"error": str(exc)})
+        else:
+            logger.warning(
+                "Cannot hang up via Twilio API; closing media stream instead",
+                extra={"call_id": self.call_id, "has_call_sid": bool(call_sid)},
+            )
 
         with contextlib.suppress(Exception):
             if self._twilio_ws is not None:
