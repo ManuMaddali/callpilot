@@ -1860,24 +1860,20 @@ class PlumberCallGraph:
         normalized = _normalize_intent_text(text)
         if not normalized:
             return False
+        # Only phrases that can't appear in a plumbing request ("take care of my
+        # water heater", "can you see your way to...") end the call mid-intake.
         goodbye_phrases = [
             "bye",
             "bye bye",
             "goodbye",
             "good bye",
-            "see ya",
-            "see you",
-            "see you later",
             "talk to you later",
             "have a good one",
             "have a good day",
             "have a great day",
             "have a nice day",
-            "take care",
             "hang up",
-            "disconnect",
             "end the call",
-            "end call",
         ]
         return any(_contains_phrase(normalized, phrase) for phrase in goodbye_phrases)
 
