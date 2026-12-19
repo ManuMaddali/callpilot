@@ -41,6 +41,11 @@ from app.services.prompt_safety import (
     sanitize_field,
     sanitize_untrusted_text,
 )
+from app.services.calltrace_export import (
+    NOISE_EVENT_TYPES,
+    build_calltrace_export_text,
+    load_all_call_events,
+)
 from app.services.calltrace_eval import build_calltrace_extraction, evaluate_calltrace
 from app.services.twilio_phone import normalize_phone_number
 
@@ -441,6 +446,38 @@ def get_calltrace_call_detail_for_business(
     }
 
 
+def export_calltrace_call_text_for_business(
+    db: Session,
+    business: Business,
+    call_id: UUID,
+    *,
+    redact_phone_numbers: bool = True,
+) -> Optional[str]:
+    call, transcript, _orders = get_phone_call_with_transcript(db, business, call_id)
+    if call is None:
+        return None
+    runtime_events = _load_call_log_events(call)
+    transcript_turns = _normalize_calltrace_transcript_turns(call, transcript)
+    timeline = _normalize_calltrace_timeline(call, transcript_turns, runtime_events)
+    extraction = build_calltrace_extraction(call, business, transcript)
+    eval_summary = evaluate_calltrace(
+        call,
+        extraction=extraction,
+        timeline=timeline,
+        runtime_events=runtime_events,
+    )
+    return build_calltrace_export_text(
+        call,
+        business,
+        transcript,
+        transcript_turns=transcript_turns,
+        runtime_events=runtime_events,
+        extraction=extraction,
+        eval_summary=eval_summary,
+        redact_phone_numbers=redact_phone_numbers,
+    )
+
+
 def create_phone_order(
     db: Session,
     business: Business,
@@ -797,6 +834,8 @@ def _normalize_calltrace_timeline(
 
     for log_event in runtime_events:
         event_type = str(log_event.get("event_type") or "event")
+        if event_type in NOISE_EVENT_TYPES:
+            continue
         payload = log_event.get("payload")
         summary = event_type.replace("_", " ")
         timeline.append(
@@ -1005,6 +1044,9 @@ def _resolve_call_log_path(call: PhoneCall) -> Optional[Path]:
         candidate_paths.append(str(call.call_state.get("transcript_ref")))
     if isinstance(call.transcript_ref, str):
         candidate_paths.append(call.transcript_ref)
+    log_dir = (os.getenv("CALL_EVENT_LOG_DIR") or "").strip()
+    if log_dir:
+        candidate_paths.append(os.path.join(log_dir, f"{call.id}.jsonl"))
     candidate_paths.append(f"logs/phone_calls/{call.id}.jsonl")
 
     for raw_path in candidate_paths:
@@ -1020,27 +1062,8 @@ def _resolve_call_log_path(call: PhoneCall) -> Optional[Path]:
 
 
 def _load_call_log_events(call: PhoneCall) -> List[Dict[str, Any]]:
-    path = _resolve_call_log_path(call)
-    if path is None:
-        return []
-    events: List[Dict[str, Any]] = []
-    try:
-        with path.open("r", encoding="utf-8") as handle:
-            for line_number, raw in enumerate(handle, start=1):
-                if line_number > 500:
-                    break
-                line = raw.strip()
-                if not line:
-                    continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(record, dict):
-                    events.append(record)
-    except OSError:
-        return []
-    return events
+    # Read the whole log: the end of a call (goodbye, hang-up) used to be cut off at 500 lines.
+    return load_all_call_events(_resolve_call_log_path(call))
 
 
 

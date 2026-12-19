@@ -41,6 +41,7 @@ from app.services.phone_agent import (
     delete_phone_knowledge_entry,
     get_phone_agent_config,
     get_or_create_phone_agent_config,
+    export_calltrace_call_text_for_business,
     get_calltrace_call_detail_for_business,
     get_phone_call_with_transcript,
     list_phone_calls_for_business,
@@ -338,6 +339,35 @@ def get_calltrace_call_detail(
             detail="Phone call not found.",
         )
     return CallTraceCallDetailOut.model_validate(payload)
+
+
+@router.get("/calltrace/calls/{call_id}/export")
+def export_calltrace_call(
+    call_id: UUID,
+    redact: bool = True,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+    current_business=Depends(get_current_business),
+) -> Response:
+    """Download one call as a readable text file for debugging."""
+    _ = current_user
+    text = export_calltrace_call_text_for_business(
+        db,
+        current_business,
+        call_id,
+        redact_phone_numbers=redact,
+    )
+    if text is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Phone call not found.",
+        )
+    filename = f"calltrace-{str(call_id)[:8]}.txt"
+    return Response(
+        content=text,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/analytics/overview", response_model=PhoneAnalyticsOverviewResponse)

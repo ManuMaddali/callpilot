@@ -2,12 +2,12 @@ import type { ReactElement } from "react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { ChevronLeft, Download, Loader2 } from "lucide-react";
 
 import { withProtectedPage } from "@/components/ProtectedRoute";
 import PlumberLayout from "@/components/plumbers/PlumberLayout";
 import { Button } from "@/components/ui/button";
-import { useCallTraceDetail } from "@/hooks/useCallTrace";
+import { downloadCallTraceExport, useCallTraceDetail } from "@/hooks/useCallTrace";
 import { cn } from "@/lib/utils";
 
 function formatDateTime(value?: string | null): string {
@@ -42,6 +42,23 @@ function CallTraceDetailPage() {
   const { detail, loading, error, refresh } = useCallTraceDetail(callId);
   const [expandedPayloadIds, setExpandedPayloadIds] = useState<Record<string, boolean>>({});
   const [showRawDebug, setShowRawDebug] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  async function handleDownload() {
+    if (!callId) {
+      return;
+    }
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      await downloadCallTraceExport(callId);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   const timeline = useMemo(() => detail?.timeline ?? [], [detail?.timeline]);
   const transcriptTurns = useMemo(() => detail?.transcript_turns ?? [], [detail?.transcript_turns]);
@@ -64,10 +81,24 @@ function CallTraceDetailPage() {
           <ChevronLeft className="h-4 w-4" />
           Back to CallTrace list
         </Link>
-        <Button variant="outline" onClick={() => void refresh()}>
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => void handleDownload()}
+            disabled={!callId || downloading}
+            title="Download this call as a text file for debugging (phone numbers masked)"
+          >
+            {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+            Download for debugging
+          </Button>
+          <Button variant="outline" onClick={() => void refresh()}>
+            Refresh
+          </Button>
+        </div>
       </div>
+      {downloadError ? (
+        <p className="text-sm text-destructive">Couldn&apos;t download this call: {downloadError}</p>
+      ) : null}
 
       {loading ? (
         <div className="flex h-48 items-center justify-center rounded-xl border border-border bg-card">
