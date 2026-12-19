@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { getApiBaseUrl } from "../lib/apiBase";
+
 import { ApiError, useApi } from "./useApi";
 
 export type CallTraceListItem = {
@@ -227,4 +229,26 @@ export function useCallTraceDetail(callId?: string | null) {
     error: state.error,
     refresh,
   };
+}
+
+
+/** Download one call as a readable text file (phone numbers masked). */
+export async function downloadCallTraceExport(callId: string): Promise<void> {
+  const token = typeof window === "undefined" ? null : window.localStorage.getItem("lag_token");
+  const response = await fetch(
+    `${getApiBaseUrl()}/phone/calltrace/calls/${encodeURIComponent(callId)}/export`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (!response.ok) {
+    throw new ApiError(response.statusText || "Download failed", response.status, await response.text());
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `calltrace-${callId.slice(0, 8)}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

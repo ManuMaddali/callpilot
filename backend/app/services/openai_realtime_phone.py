@@ -134,8 +134,15 @@ def get_phone_agent_context(db: Session, business_id: int) -> Tuple[Business, Op
     return business, config
 
 
+def call_event_log_dir() -> str:
+    """Where per-call event logs live. Point CALL_EVENT_LOG_DIR at a persistent
+    volume in production; the default is on the container disk, which is wiped
+    on every redeploy."""
+    return (os.getenv("CALL_EVENT_LOG_DIR") or "").strip() or "logs/phone_calls"
+
+
 def _call_log_path(call_id: str) -> str:
-    folder = "logs/phone_calls"
+    folder = call_event_log_dir()
     os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, f"{call_id}.jsonl")
 
@@ -3391,6 +3398,14 @@ class PhoneRealtimeBridge:
                         "speech_started",
                         extra={"call_id": self.call_id, "timestamp": time.time()},
                     )
+                    log_call_event(
+                        self.call_id,
+                        "caller_speech_started",
+                        {
+                            "interrupted_agent": self._is_elevenlabs_active() or self._model_response_in_flight,
+                            "during_greeting": bool(self._awaiting_first_user_turn),
+                        },
+                    )
                     if self._use_elevenlabs_tts:
                         await self._cancel_elevenlabs_tts("barge_in")
                     if self._model_response_in_flight:
@@ -3422,6 +3437,7 @@ class PhoneRealtimeBridge:
                         duration_ms = int((stopped_at - started_at) * 1000)
                     self._last_speech_duration_ms = duration_ms
                     self._speech_started_at = None
+                    log_call_event(self.call_id, "caller_speech_stopped", {"duration_ms": duration_ms})
                     logger.info(
                         "speech_stopped",
                         extra={
