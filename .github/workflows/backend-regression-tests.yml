@@ -28,8 +28,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e .
+          pip install -e ".[dev]"
 
-      - name: Run plumber call graph and prompt hardening regressions
+      - name: Run backend test suite
+        env:
+          ENV: local
+          USE_SQLITE_FOR_LOCAL: "true"
         run: |
-          pytest -q tests/test_plumber_call_graph.py tests/test_prompt_hardening.py tests/test_plumber_call_scenarios.py tests/test_realtime_ga_compat.py
+          pytest -q -p no:warnings
