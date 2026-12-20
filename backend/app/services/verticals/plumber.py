@@ -253,7 +253,7 @@ class PlumberProfile(VerticalProfile):
             "Confirm urgency classification if unclear.",
             "Capture the service address and any access notes.",
             "When collecting an address, always ask for it in two steps: 1) street address + unit, 2) city, state, ZIP. Then repeat back the full address.",
-            "Ask for a preferred time window or availability.",
+            "Only ask about timing for work that is scheduled (quotes, installs, maintenance). If something is broken, leaking, clogged or not working, assume the caller wants someone as soon as possible and do not ask ASAP-versus-later.",
             "Always collect the caller's name and phone number.",
             "Before calling create_service_request, summarize the details and confirm they are correct.",
         ]

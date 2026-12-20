@@ -24,11 +24,35 @@ def compute_missing_fields(state: CallState, urgency: Optional[CallUrgency]) -> 
     if not _has_caller_name(state):
         missing.append("caller_name")
 
-    if urgency in (None, "same_day", "routine"):
-        if not state.availability_window:
-            missing.append("availability_window")
+    # Only ask about timing for work people actually schedule (quotes, installs,
+    # maintenance). Anything broken, leaking or not working is assumed ASAP.
+    if urgency == "routine" and not state.availability_window and not implies_asap(state):
+        missing.append("availability_window")
 
     return missing
+
+
+ASAP_AVAILABILITY = "As soon as possible"
+
+_BREAKDOWN_PATTERN = re.compile(
+    r"\b("
+    r"broke|broken|break|not working|isn'?t working|doesn'?t work|won'?t (work|turn on|start|stop|drain|flush)|"
+    r"stopped working|went out|died|dead|out of order|"
+    r"no (hot )?water|no heat|cold water only|"
+    r"leak(s|ing|y)?|dripping|burst|flood(ed|ing)?|overflow(ing)?|water everywhere|"
+    r"clog(ged)?|backed up|backing up|blocked|sewage|sewer|smell(s)? (like )?(gas|sewage)|"
+    r"emergency|urgent|asap|right away|right now|today|tonight"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def implies_asap(state: CallState) -> bool:
+    """True when the problem itself means the caller wants someone as soon as possible."""
+    if state.urgency in ("emergency", "same_day"):
+        return True
+    text = " ".join(filter(None, [state.issue_summary, " ".join(state.symptoms_tags or [])]))
+    return bool(_BREAKDOWN_PATTERN.search(text))
 
 
 def has_service_address(state: CallState) -> bool:
