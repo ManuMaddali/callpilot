@@ -1224,12 +1224,17 @@ class PlumberCallGraph:
         issue = (state.issue_summary or "a plumbing issue").strip().rstrip(".")
         if issue[:1].isupper() and not issue[:2].isupper():
             issue = issue[0].lower() + issue[1:]
-        text = f"Just to confirm, I've noted: {issue}. The address is {self._format_address(state)}"
+        # The issue may be a noun phrase ("burst kitchen pipe") or the caller's own
+        # sentence ("my faucet is dripping"); a lead-in then a list reads naturally for both.
+        if issue.lower().startswith("my "):
+            issue = "your " + issue[3:]
+        text = f"Okay, let me make sure I have this right. {issue[:1].upper() + issue[1:]}, at {self._format_address(state)}"
         if state.callback_number:
-            text += f", and we'll call you back at {_speakable_phone(state.callback_number)}"
-        if state.availability_window:
-            text += f", with a preferred time of {state.availability_window.strip().rstrip('.').lower()}"
-        return text + ". Does that sound right?"
+            text += f", and we'll reach you at {_speakable_phone(state.callback_number)}"
+        window = (state.availability_window or "").strip().rstrip(".")
+        if window and window.lower() not in {"as soon as possible", "asap"}:
+            text += f", {window.lower()}"
+        return text + ". Did I get that right?"
 
     def _build_confirmation_summary(self, state: CallState) -> str:
         address = self._format_address(state)
