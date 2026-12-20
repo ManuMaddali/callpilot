@@ -158,6 +158,10 @@ VOICE_RULES = (
     "\n"
 )
 
+# Replies to very short "speech" (often line noise or echo) wait for the transcript.
+NOISE_CHECK_MAX_SPEECH_MS = 1200
+NOISE_CHECK_WAIT_S = 1.6
+
 # After the agent says goodbye, how long to wait for a "wait, one more thing" before hanging up.
 AGENT_FAREWELL_GRACE_S = 1.5
 _TERMINAL_FAREWELL_PATTERNS = (
@@ -512,6 +516,9 @@ class PhoneRealtimeBridge:
         self._twilio_call_sid: Optional[str] = None
         self._tts_playback_ends_at: Optional[float] = None
         self._caller_speech_count = 0
+        self._transcript_done_event = asyncio.Event()
+        self._last_transcript_done_at: Optional[float] = None
+        self._last_transcript_done_meaningful = False
         self._farewell_hangup_task: Optional[asyncio.Task] = None
         self._silence_reprompted_turns: set[int] = set()
         self._response_fallback_turns: set[int] = set()
@@ -3894,6 +3901,9 @@ class PhoneRealtimeBridge:
                         if not text:
                             text = "".join(self._caller_tx_buffers.pop(key, [])).strip()
                         cleaned = (text or "").strip()
+                        self._last_transcript_done_at = time.monotonic()
+                        self._last_transcript_done_meaningful = bool(cleaned and self._is_meaningful_transcript(cleaned))
+                        self._transcript_done_event.set()
                         turn = self._pending_turn_number or self._turn_counter
                         if cleaned and self._is_meaningful_transcript(cleaned) and not self._is_duplicate_transcript(cleaned):
                             was_first_user_turn = self._awaiting_first_user_turn
@@ -4367,7 +4377,45 @@ class PhoneRealtimeBridge:
             return True
         return latest_input > self._last_agent_response_at
 
-    async def _start_elevenlabs_tts(self, text: str, response_id: str) -> None:
+    def _reply_needs_transcript_check(self) -> bool:
+        """The reply was triggered only by voice detection, on a first or very short turn.
+
+        Line noise or echo right after the greeting can look like speech; the
+        model then answers nothing ("Hi there! I can help get a plumber out").
+        """
+        last_reply = self._last_agent_response_at
+        transcript_at = self._last_meaningful_transcript_at
+        if isinstance(transcript_at, (int, float)) and (last_reply is None or transcript_at > last_reply):
+            return False
+        return bool(self._awaiting_first_user_turn) or int(self._last_speech_duration_ms or 0) < NOISE_CHECK_MAX_SPEECH_MS
+
+    async def _speak_after_transcript_check(self, text: str, response_id: str) -> None:
+        reply_requested_at = time.monotonic()
+        deadline = reply_requested_at + NOISE_CHECK_WAIT_S
+        while True:
+            done_at = self._last_transcript_done_at
+            if isinstance(done_at, (int, float)) and done_at >= (self._last_speech_stopped_at or 0):
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self._transcript_done_event.clear()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._transcript_done_event.wait(), timeout=remaining)
+        done_at = self._last_transcript_done_at
+        heard_transcript = isinstance(done_at, (int, float)) and done_at >= (self._last_speech_stopped_at or 0)
+        if heard_transcript and not self._last_transcript_done_meaningful:
+            log_call_event(
+                self.call_id,
+                "agent_reply_dropped_noise",
+                {"response_id": response_id, "speech_ms": int(self._last_speech_duration_ms or 0)},
+            )
+            return
+        await self._start_elevenlabs_tts(text, response_id, transcript_checked=True)
+
+    async def _start_elevenlabs_tts(
+        self, text: str, response_id: str, *, transcript_checked: bool = False
+    ) -> None:
         if not text or not self._use_elevenlabs_tts or self._fallback_to_openai_audio:
             return
         # Only the greeting and the final goodbye may speak without new caller input.
@@ -4377,6 +4425,13 @@ class PhoneRealtimeBridge:
                 logger.info(
                     "Skipping ElevenLabs TTS; no new caller speech",
                     extra={"call_id": self.call_id, "response_id": response_id},
+                )
+                return
+            if not transcript_checked and self._reply_needs_transcript_check():
+                # Runs beside the event loop: the transcript arrives on that loop.
+                asyncio.create_task(
+                    self._speak_after_transcript_check(text, response_id),
+                    name=f"noise_check_{self.call_id}",
                 )
                 return
             last_text = (self._last_agent_text or "").strip()
