@@ -3,7 +3,7 @@ from __future__ import annotations
 import audioop  # type: ignore[import]
 import re
 from dataclasses import dataclass
-from typing import AsyncIterator, Optional, Tuple
+from typing import AsyncIterator, Optional
 
 import httpx
 
@@ -53,6 +53,17 @@ def _spell_digits(digits: str) -> str:
     return " ".join(_DIGIT_WORDS[d] for d in digits)
 
 
+_ASAP_PHRASE_PATTERN = re.compile(
+    r"\b(?:we'?ll |we will |i'?ll |i will )?(?:treat|mark|handle|flag|log) (?:this|it) as (?:an? )?(?:ASAP|A\.S\.A\.P\.)",
+    re.IGNORECASE,
+)
+_ASAP_PATTERN = re.compile(r"\bA\.S\.A\.P\.|\bASAP\b", re.IGNORECASE)
+
+
+def _replace_asap(match: re.Match[str]) -> str:
+    return "as soon as possible"
+
+
 def speech_friendly_text(text: str) -> str:
     """Rewrite numbers so TTS reads them clearly and at a natural pace.
 
@@ -62,6 +73,9 @@ def speech_friendly_text(text: str) -> str:
     """
     if not text:
         return text
+    # Never say "ASAP" on a call, whatever the model generated.
+    text = _ASAP_PHRASE_PATTERN.sub("we'll get someone out as soon as possible", text)
+    text = _ASAP_PATTERN.sub(_replace_asap, text)
 
     def _phone(match: re.Match[str]) -> str:
         area, prefix, line = match.groups()

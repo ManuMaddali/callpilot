@@ -184,7 +184,7 @@ def test_broken_fixture_does_not_ask_for_availability() -> None:
 
     agent_lines = [line.lower() for line in transcript if line.startswith("AGENT")]
     assert not any("time window" in line for line in agent_lines)
-    assert any("as soon as possible" in line for line in agent_lines)
+    assert not any("asap" in line for line in agent_lines)
 
 
 def test_long_conversation_stress_case() -> None:

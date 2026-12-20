@@ -77,7 +77,7 @@ class PlumberProfile(VerticalProfile):
         )
 
         lines: List[str] = []
-        lines.append(f"You are the phone dispatcher/receptionist for {business_name}, a {business_type}.")
+        lines.append(f"You are the phone receptionist for {business_name}, a {business_type}.")
         lines.append("")
         lines.append("SECURITY RULES:")
         security_rules = [
@@ -181,7 +181,7 @@ class PlumberProfile(VerticalProfile):
         emergency_rules = [
             "If emergency: collect issue, service address, and callback phone immediately.",
             'Call save_job_intake as soon as those are captured.',
-            "Confirm: our dispatcher will reach out shortly.",
+            "Tell them the team will call them back shortly. Do not promise an arrival time.",
             'Call create_service_request with urgency="emergency" after save_job_intake.',
             "Do NOT discuss pricing.",
             "Do NOT ask scheduling until after the ticket is created.",

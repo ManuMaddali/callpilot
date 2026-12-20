@@ -134,6 +134,30 @@ def get_phone_agent_context(db: Session, business_id: int) -> Tuple[Business, Op
     return business, config
 
 
+# How the agent should sound. Placed right after the critical overrides so it
+# outranks the intake rules below it. Written from real test calls.
+VOICE_RULES = (
+    "HOW TO SOUND (A REAL PERSON ON THE PHONE, NOT A FORM):\n"
+    "- One or two short sentences per turn. Contractions. Plain words a receptionist would use.\n"
+    "- If the caller makes small talk (\"how's it going?\"), answer it in a few words before moving on.\n"
+    "- React like a person, not a classifier: say \"Oh no, okay, let's get someone out to you\", "
+    "never \"This is urgent\" or \"I'll treat this as an emergency\".\n"
+    "- Safety tips: at most two short sentences, the single most important step first.\n"
+    "- After the caller answers, a brief \"Got it\" or \"Perfect\" is enough. Do NOT repeat their phone number, "
+    "address or name back after each answer; read everything back once, at the end.\n"
+    "- Ask for details the way a person would: \"And who am I speaking with?\", \"What's the best number to reach you?\", "
+    "\"What's the address there?\" Never \"What's the name we should attach to this request?\".\n"
+    "- The final read-back is ONE natural sentence, e.g. \"So that's a burst pipe in the kitchen at 123 Main Street, "
+    "and we'll reach you at 404-555-0182. Did I get that right?\"\n"
+    "- After they confirm, say plainly what happens next and nothing more, e.g. \"Okay, I've sent this to the team as urgent, "
+    "and someone will call you back shortly.\" Do not promise an arrival time or that a technician is on the way.\n"
+    "- Never narrate what you are doing (no \"I'm going to finalize the details now\", \"let me process that\").\n"
+    "- NEVER say these words or phrases: \"ASAP\" (say \"as soon as possible\" or \"right away\"), \"dispatch details\", "
+    "\"queued\", \"service request\", \"ticket\", \"finalize\", \"contact number\", \"attach\", "
+    "\"treat this as\", \"urgency\", \"intake\", \"on file\".\n"
+    "\n"
+)
+
 # After the agent says goodbye, how long to wait for a "wait, one more thing" before hanging up.
 AGENT_FAREWELL_GRACE_S = 1.5
 _TERMINAL_FAREWELL_PATTERNS = (
@@ -1741,11 +1765,7 @@ class PhoneRealtimeBridge:
         business_name = self.business_name or "our business"
         base_greeting = _default_greeting(business_name)
         if not self._recording_notice_spoken:
-            return (
-                f"Thank you for calling {business_name}. "
-                "This call may be recorded or transcribed for quality and service purposes. "
-                "How can I assist you today?"
-            )
+            return f"Thanks for calling {business_name}. Just so you know, this call may be recorded. How can I help?"
         supplemental_greeting = None
         if self._agent_config and self._agent_config.greeting:
             custom = self._agent_config.greeting.strip()
@@ -2170,7 +2190,7 @@ class PhoneRealtimeBridge:
 
         flow_rules = (
             "FLOW RULES (FOLLOW IN ORDER):\n"
-            "- Acknowledge urgency first.\n"
+            "- Acknowledge the problem first, the way a person would.\n"
             "- If the caller describes active leaking/flooding or other safety risk, give immediate mitigation steps before continuing intake.\n"
             "- Ask at most ONE question in each response, then stop and wait for the caller.\n"
             "- Mention after-hours status once.\n"
@@ -2185,7 +2205,7 @@ class PhoneRealtimeBridge:
                 "- Keep responses conversational and human.\n"
                 "- If required intake fields are still missing, ask for ONE missing field at the end of your response.\n"
                 "- Do not repeat a question if the caller already answered it.\n"
-                "- Never ask whether they want it ASAP or scheduled when something is broken, leaking, clogged or not working: assume as soon as possible. Only ask about timing for quotes, installs or maintenance.\n"
+                "- Never ask whether they want someone right away or later when something is broken, leaking, clogged or not working: assume as soon as possible. Only ask about timing for quotes, installs or maintenance.\n"
                 "- ENDING: if the caller says no to 'anything else', says that's all, or says goodbye, "
                 "reply with ONE short goodbye such as \"Thanks for calling, have a great day. Goodbye.\" "
                 "Do not ask another question or add anything after it. The system hangs up after your goodbye.\n\n"
@@ -2193,9 +2213,9 @@ class PhoneRealtimeBridge:
         else:
             flow_rules += (
                 "NEXT QUESTION RULE: ask only the next missing required field. Never ask two questions in one turn.\n"
-                "- Track missing_fields and dispatch_ready as you collect details.\n"
+
                 "- Collect: name, phone, service address, and issue summary.\n"
-                "- Ask for an availability window only for scheduled work (quotes, installs, maintenance); broken or leaking means ASAP.\n"
+                "- Ask for an availability window only for scheduled work (quotes, installs, maintenance); broken or leaking means as soon as possible.\n"
                 "TOOL USAGE:\n"
                 "- capture_lead only when (phone OR name) AND (zip OR city) is present.\n"
                 "- save_job_intake only when emergency minimum fields exist.\n"
@@ -2208,7 +2228,7 @@ class PhoneRealtimeBridge:
             guardrail = f"GUARDRAIL:\n{self._guardrail_instructions}\n\n"
 
         instructions = (
-            f"{overrides}\n{base}\n\n"
+            f"{overrides}\n{VOICE_RULES}{base}\n\n"
             "TONE:\n"
             "- Calm, friendly, professional plumbing receptionist.\n"
             "- Empathetic for urgent issues; acknowledge stress before asking questions.\n"
@@ -2216,7 +2236,6 @@ class PhoneRealtimeBridge:
             "- Short, natural sentences with contractions.\n\n"
             f"{flow_rules}"
             f"{guardrail}"
-            "This call may be recorded or transcribed for quality and service purposes.\n"
         )
         return instructions
 
@@ -2329,10 +2348,7 @@ class PhoneRealtimeBridge:
             await self._openai_session_ready.wait()
 
         business_name = self.business_name or "our business"
-        greeting_text = (
-            f"Thank you for calling {business_name}. This call may be recorded or transcribed for quality and service purposes. "
-            "How can I assist you today?"
-        )
+        greeting_text = f"Thanks for calling {business_name}. Just so you know, this call may be recorded. How can I help?"
         use_text_only = self._use_elevenlabs_tts and not self._fallback_to_openai_audio
         if use_text_only:
             await self._start_elevenlabs_tts(greeting_text, "greeting")
