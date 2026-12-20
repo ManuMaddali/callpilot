@@ -33,6 +33,7 @@ def test_pricing_question_deflects_and_avoids_duplicate_capture() -> None:
         callback_number="+15551234567",
         issue_summary="clogged drain",
         urgency="routine",
+        availability_window="As soon as possible",
         address_confirmed=True,
         service_address=ServiceAddress(
             street="55 Oak St",

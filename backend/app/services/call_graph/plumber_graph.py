@@ -14,7 +14,9 @@ from app.services.call_state import (
     CallState,
     CallUrgency,
     ServiceAddress,
+    ASAP_AVAILABILITY,
     compute_missing_fields,
+    implies_asap,
     has_service_address,
     merge_state,
     normalize_urgency,
@@ -714,6 +716,8 @@ class PlumberCallGraph:
                     }
                 )
 
+        if not state.availability_window and implies_asap(state):
+            state = self.merge_state_node(state, {"availability_window": ASAP_AVAILABILITY})
         missing_fields = compute_missing_fields(state, state.urgency)
         tool_events = _coerce_tool_events(state.tool_events)
         if any(field in ADDRESS_MISSING_FIELDS for field in missing_fields):
@@ -905,6 +909,8 @@ class PlumberCallGraph:
             if merged_tags:
                 state = self.merge_state_node(state, {"symptoms_tags": merged_tags})
         state = self.classify_urgency_node(state, turn_text)
+        if not state.availability_window and implies_asap(state):
+            state = self.merge_state_node(state, {"availability_window": ASAP_AVAILABILITY})
 
         missing_fields = compute_missing_fields(state, state.urgency)
         tool_events = _coerce_tool_events(state.tool_events)

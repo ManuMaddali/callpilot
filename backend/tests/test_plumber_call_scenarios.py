@@ -153,9 +153,25 @@ def test_zip_only_prompts_for_street() -> None:
     assert any("street address" in line.lower() for line in transcript[-1:])
 
 
-def test_non_emergency_requires_availability() -> None:
+def test_scheduled_work_requires_availability() -> None:
     scenario = Scenario(
-        name="routine availability required",
+        name="scheduled work asks for availability",
+        turns=[
+            "Issue: I'd like a quote to install a new tankless water heater.",
+            "123 Main St, Denver, CO 80202",
+            "Yes",
+            "My number is 555-222-3344",
+            "This is Jamie",
+        ],
+    )
+    transcript, _state = _run_scenario(scenario)
+
+    assert any("time window" in line.lower() or "availability" in line.lower() for line in transcript)
+
+
+def test_broken_fixture_does_not_ask_for_availability() -> None:
+    scenario = Scenario(
+        name="dripping faucet assumes asap",
         turns=[
             "Issue: My kitchen faucet is dripping.",
             "123 Main St, Denver, CO 80202",
@@ -166,7 +182,9 @@ def test_non_emergency_requires_availability() -> None:
     )
     transcript, _state = _run_scenario(scenario)
 
-    assert any("time window" in line.lower() or "availability" in line.lower() for line in transcript)
+    agent_lines = [line.lower() for line in transcript if line.startswith("AGENT")]
+    assert not any("time window" in line for line in agent_lines)
+    assert any("as soon as possible" in line for line in agent_lines)
 
 
 def test_long_conversation_stress_case() -> None:
