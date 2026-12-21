@@ -1772,7 +1772,7 @@ class PhoneRealtimeBridge:
         business_name = self.business_name or "our business"
         base_greeting = _default_greeting(business_name)
         if not self._recording_notice_spoken:
-            return f"Thanks for calling {business_name}. Just so you know, this call may be recorded. How can I help?"
+            return f"Hi, thanks for calling {business_name}. This call may be recorded. How can I help you today?"
         supplemental_greeting = None
         if self._agent_config and self._agent_config.greeting:
             custom = self._agent_config.greeting.strip()
@@ -2355,7 +2355,7 @@ class PhoneRealtimeBridge:
             await self._openai_session_ready.wait()
 
         business_name = self.business_name or "our business"
-        greeting_text = f"Thanks for calling {business_name}. Just so you know, this call may be recorded. How can I help?"
+        greeting_text = f"Hi, thanks for calling {business_name}. This call may be recorded. How can I help you today?"
         use_text_only = self._use_elevenlabs_tts and not self._fallback_to_openai_audio
         if use_text_only:
             await self._start_elevenlabs_tts(greeting_text, "greeting")
@@ -4494,7 +4494,8 @@ class PhoneRealtimeBridge:
             delay_s = self._tts_response_delay_seconds(response_id)
             if delay_s > 0:
                 await asyncio.sleep(delay_s)
-            async for chunk in self._elevenlabs.stream(text):
+            speed = self.settings.ELEVENLABS_GREETING_SPEED if response_id == "greeting" else None
+            async for chunk in self._elevenlabs.stream(text, speed=speed):
                 if cancel_event.is_set():
                     break
                 ulaw_bytes = converter.convert_to_ulaw(chunk)

@@ -190,6 +190,7 @@ class ElevenLabsTTS:
         self.model_id = model_id
         self.output_format = output_format
         self.base_url = base_url.rstrip("/")
+        self._stored_voice_settings: Optional[dict] = None
 
     @classmethod
     def from_settings(cls, settings: Settings | None = None) -> "ElevenLabsTTS":
@@ -201,7 +202,30 @@ class ElevenLabsTTS:
             output_format=resolved.ELEVENLABS_OUTPUT_FORMAT,
         )
 
-    async def stream(self, text: str) -> AsyncIterator[bytes]:
+    async def _voice_settings_with_speed(self, speed: float) -> Optional[dict]:
+        """The voice's saved settings with a different speed.
+
+        voice_settings on a request replaces the saved settings, so sending only
+        speed could change how the voice sounds. Fetch the saved ones once and
+        override just the speed; if that fails, leave the voice untouched.
+        """
+        if self._stored_voice_settings is None:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+                    response = await client.get(
+                        f"{self.base_url}/voices/{self.voice_id}/settings",
+                        headers={"xi-api-key": self.api_key},
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    self._stored_voice_settings = data if isinstance(data, dict) else {}
+            except Exception:
+                return None
+        settings = dict(self._stored_voice_settings or {})
+        settings["speed"] = max(0.7, min(1.2, float(speed)))
+        return settings
+
+    async def stream(self, text: str, *, speed: Optional[float] = None) -> AsyncIterator[bytes]:
         if not text:
             return
         url = f"{self.base_url}/text-to-speech/{self.voice_id}/stream"
@@ -218,6 +242,10 @@ class ElevenLabsTTS:
         }
         if self.model_id:
             payload["model_id"] = self.model_id
+        if speed is not None and abs(float(speed) - 1.0) > 1e-6:
+            voice_settings = await self._voice_settings_with_speed(speed)
+            if voice_settings:
+                payload["voice_settings"] = voice_settings
 
         timeout = httpx.Timeout(20.0, connect=10.0)
         async with httpx.AsyncClient(timeout=timeout) as client:

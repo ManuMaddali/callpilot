@@ -131,6 +131,10 @@ class Settings(BaseSettings):
         default=None,
         description="ElevenLabs model ID (e.g., multilingual or turbo).",
     )
+    ELEVENLABS_GREETING_SPEED: float = Field(
+        default=0.9,
+        description="Speaking speed for the call greeting (ElevenLabs allows 0.7-1.2; 1.0 is the voice's normal pace).",
+    )
     ELEVENLABS_OUTPUT_FORMAT: str = Field(
         default="ulaw_8000",
         description="ElevenLabs output audio format (e.g., ulaw_8000, pcm_16000).",
